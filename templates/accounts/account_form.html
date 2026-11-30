@@ -16,7 +16,8 @@
 <div class="card" style="max-width:1000px;margin:0 auto;border-radius:18px;overflow:hidden">
     {% if is_create %}
     <style>
-    .account-import-panel{padding:22px 26px 26px}
+    .account-import-panel{padding:22px 26px 26px;position:fixed;z-index:1200;inset:50% auto auto 50%;transform:translate(-50%,-50%);width:min(960px,calc(100vw - 32px));max-height:calc(100vh - 32px);overflow:auto;background:var(--white);border:1px solid var(--slate-200);border-radius:18px;box-shadow:0 0 0 100vmax rgba(15,23,42,.58),0 24px 80px rgba(15,23,42,.28)}
+    .account-import-panel[hidden]{display:none!important}
     .account-drop-zone{border:2px dashed var(--slate-300);border-radius:14px;padding:28px;text-align:center;background:var(--slate-50);cursor:pointer;transition:.15s}
     .account-drop-zone.dragging{border-color:var(--indigo);background:#eef2ff}
     .account-import-table{width:100%;border-collapse:collapse;font-size:13px}
@@ -68,9 +69,10 @@
         </div>
     </form>
     {% if is_create %}
-    <section class="account-import-panel" id="bulkAccountPanel" {% if not initial_import %}hidden{% endif %} aria-label="Bulk account import">
+    <section class="account-import-panel" id="bulkAccountPanel" {% if not initial_import %}hidden{% endif %} role="dialog" aria-modal="true" aria-labelledby="bulkImportTitle">
         <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:14px;flex-wrap:wrap;margin-bottom:16px">
-        <div><h3 style="margin:0 0 4px">Import user accounts</h3><p style="margin:0;color:var(--slate-500);font-size:13px">Upload up to 500 accounts. Usernames and unique 8-character temporary passwords are generated automatically. After creation, download the credentials to distribute them; passwords are shown only in this result.</p></div>
+        <div><h3 id="bulkImportTitle" style="margin:0 0 4px">Import user accounts</h3><p style="margin:0;color:var(--slate-500);font-size:13px">Upload up to 500 accounts. Usernames and unique 8-character temporary passwords are generated automatically. After creation, download the credentials to distribute them; passwords are shown only in this result.</p></div>
+            <button class="btn btn-outline" type="button" id="closeBulkImport" aria-label="Close bulk import"><i class="fas fa-times"></i> Close</button>
             <a class="btn btn-outline" href="{% url 'accounts:account_import_template' %}"><i class="fas fa-download"></i> Download Excel Template</a>
         </div>
         <input type="file" id="accountImportFile" accept=".xlsx,.csv" hidden>
@@ -101,6 +103,11 @@
     <script>
     (() => {
         const singlePanel = document.getElementById('singleAccountPanel');
+        const bulkPanel = document.getElementById('bulkAccountPanel');
+        document.getElementById('closeBulkImport').addEventListener('click', () => {
+            bulkPanel.hidden = true;
+            singlePanel.hidden = false;
+        });
         const fileInput = document.getElementById('accountImportFile');
         const dropZone = document.getElementById('accountDropZone');
         const selectedFile = document.getElementById('selectedImportFile');
