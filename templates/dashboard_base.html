@@ -89,7 +89,7 @@
                             <i class="fas fa-chevron-down user-chip-caret" aria-hidden="true"></i>
                         </button>
                     <div class="user-dd-menu">
-                        <a href="{% url 'accounts:my_account' %}" class="user-dd-item{% if '/my-account' in request.path %} active{% endif %}"><span class="dd-chip udd-account"><i class="fas fa-user-circle"></i></span><span class="dd-txt"><b>My Account</b><small>Profile &amp; settings</small></span></a>
+                        <a href="{% url 'accounts:account_detail' request.user.pk %}" class="user-dd-item{% if '/my-account' in request.path %} active{% endif %}"><span class="dd-chip udd-account"><i class="fas fa-user-circle"></i></span><span class="dd-txt"><b>My Account</b><small>Profile &amp; settings</small></span></a>
                         {% if request.user.account_type != 'INSTRUCTOR' %}
                         {% if request.user.account_type != 'STUDENT' %}<a href="{% url 'accounts:change_password' %}" class="user-dd-item{% if '/change-password' in request.path %} active{% endif %}"><span class="dd-chip udd-security"><i class="fas fa-key"></i></span><span class="dd-txt"><b>Change Password</b><small>Update your password</small></span></a>{% endif %}
                         <a href="{% url 'transactions:booking_list' %}?nav=my-bookings" class="user-dd-item{% if '/transactions/bookings/' in request.path %} active{% endif %}"><span class="dd-chip udd-bookings"><i class="fas fa-bookmark"></i></span><span class="dd-txt"><b>My Bookings</b><small>Manage reservations</small></span></a>
