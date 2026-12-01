@@ -105,7 +105,8 @@
         const singlePanel = document.getElementById('singleAccountPanel');
         const bulkPanel = document.getElementById('bulkAccountPanel');
         document.getElementById('closeBulkImport').addEventListener('click', () => {
-            window.location.href = '{% url "accounts:account_list" %}';
+            bulkPanel.hidden = true;
+            singlePanel.hidden = false;
         });
         const fileInput = document.getElementById('accountImportFile');
         const dropZone = document.getElementById('accountDropZone');
