@@ -11,7 +11,7 @@ from simulation.models import SimulationRoleAssignment
 Role = SimulationRoleAssignment.Role
 from simulation.task_routing import TASK_ASSIGNMENT_SESSION_KEY
 
-from .models import Activity, ActivityProvider, Booking
+from .models import Activity, ActivityPhoto, ActivityProvider, Booking
 
 User = get_user_model()
 
@@ -209,6 +209,34 @@ class AssignedActivityDirectoryTests(TestCase):
         self.assertRedirects(response, reverse('activities:manage'))
         self.activity.refresh_from_db()
         self.assertEqual(self.activity.schedule_date.isoformat(), '2030-10-13')
+
+    def test_activity_date_update_saves_when_legacy_photos_exceed_limit(self):
+        for index in range(6):
+            ActivityPhoto.objects.create(
+                activity=self.activity,
+                image=f'activity_photos/legacy-{index}.jpg',
+            )
+        self.client.force_login(self.instructor)
+
+        response = self.client.post(
+            reverse('activities:update_activity', args=[self.activity.pk]),
+            {
+                'name': self.activity.name,
+                'category': self.activity.category,
+                'duration_minutes': self.activity.duration_minutes,
+                'duration_unit': self.activity.duration_unit,
+                'schedule_date': '2030-10-14',
+                'schedule_time': '08:00',
+                'fee': str(self.activity.fee),
+                'capacity': self.activity.capacity,
+                'status': self.activity.status,
+            },
+        )
+
+        self.assertRedirects(response, reverse('activities:manage'))
+        self.activity.refresh_from_db()
+        self.assertEqual(self.activity.schedule_date.isoformat(), '2030-10-14')
+        self.assertEqual(self.activity.photos.count(), 6)
 
     def test_activity_update_modal_receives_validation_errors(self):
         self.client.force_login(self.instructor)

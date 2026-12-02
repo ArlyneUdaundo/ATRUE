@@ -112,11 +112,19 @@ def _save_activity(request, provider, instance=None):
         validate_image_upload(image)
     delete_ids = request.POST.getlist('delete_photos')
     delete_count = instance.photos.filter(pk__in=delete_ids).count() if instance else 0
-    images = validate_establishment_photos(
-        request.FILES.getlist('photos'),
-        existing_count=instance.photos.count() if instance else 0,
-        delete_count=delete_count,
-    )
+    photo_uploads = request.FILES.getlist('photos')
+    existing_photo_count = instance.photos.count() if instance else 0
+    # Legacy activities may already exceed today's five-photo limit. Allow
+    # ordinary edits when no photo is being added or removed; enforce the cap
+    # whenever the photo collection itself changes.
+    if photo_uploads or delete_count:
+        images = validate_establishment_photos(
+            photo_uploads,
+            existing_count=existing_photo_count,
+            delete_count=delete_count,
+        )
+    else:
+        images = []
     data = {
         'name': request.POST.get('name'),
         'description': request.POST.get('description', ''),
