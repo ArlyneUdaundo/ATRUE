@@ -206,7 +206,21 @@ class RestaurantReservationWorkflowTests(TestCase):
         self.assertEqual(reservation.confirmed_by, self.officer)
         self.assertIsNotNone(reservation.confirmed_at)
         self.assertEqual(reservation.manager_remarks, 'Table prepared.')
-        self.assertContains(confirm_response, 'CONFIRMED')
+        self.assertContains(confirm_response, 'Confirmed')
+        guest_confirmation = self.guest_assignment.task_completions.get(
+            task_key='restaurant_guest.reservation_confirmation',
+        )
+        self.assertEqual(
+            guest_confirmation.completion_event,
+            'RESERVATION_CONFIRMED',
+        )
+        from simulation.views import assignment_progress_data
+        progress = assignment_progress_data(self.guest_assignment)
+        confirmation_task = next(
+            task for task in progress['tasks']
+            if task['key'] == 'restaurant_guest.reservation_confirmation'
+        )
+        self.assertEqual(confirmation_task['state'], 'completed')
 
         confirmation = Notification.objects.get(
             recipient=self.guest,

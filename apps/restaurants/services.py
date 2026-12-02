@@ -180,7 +180,10 @@ def confirm_restaurant_reservation(*, reservation_id, officer, remarks='',
             f'{reservation.booking_reference} at {table.restaurant.name}',
             establishment=establishment,
         )
-        from simulation.completion import complete_reservation_confirmation
+        from simulation.completion import (
+            complete_reservation_confirmation,
+            record_guest_reservation_confirmed,
+        )
 
         if establishment is not None:
             complete_reservation_confirmation(
@@ -188,6 +191,7 @@ def confirm_restaurant_reservation(*, reservation_id, officer, remarks='',
                 booking_reference=reservation.booking_reference,
                 task_assignment_id=task_assignment_id,
             )
+        record_guest_reservation_confirmed(reservation, actor=officer)
         from notifications.email_service import queue_booking_confirmation
         queue_booking_confirmation(reservation)
         return reservation
