@@ -35,7 +35,7 @@
             <div class="form-grid"><div class="form-group"><label>Reservation time</label><input class="form-input" id="restaurantGuestTime" type="time" required></div><div class="form-grid"><div class="form-group"><label>Adults</label><input class="form-input" id="restaurantGuestAdults" type="number" min="1" step="1" value="1" required></div><div class="form-group"><label>Children</label><input class="form-input" id="restaurantGuestChildren" type="number" min="0" step="1" value="0" required></div></div></div>
             <div class="form-group"><label>Special request <span class="muted">(optional)</span></label><textarea class="form-input" id="restaurantGuestRequest" rows="3" maxlength="1000"></textarea></div><div id="restaurantGuestError" class="alert alert-danger" hidden></div>
         </div>
-        <div class="rm-modal-foot"><button type="button" class="ag-btn ag-btn-muted" data-restaurant-modal-close>Cancel</button><button type="button" class="ag-btn" id="restaurantGuestContinue"><i class="fas fa-arrow-right"></i> Continue to tables</button></div>
+        <div class="rm-modal-foot"><button type="button" class="ag-btn ag-btn-muted" data-restaurant-modal-close>Cancel</button><button type="button" class="ag-btn" id="restaurantGuestContinue"><i class="fas fa-check"></i> Save and Continue</button></div>
     </div>
 </div>
 {% endif %}
@@ -125,6 +125,14 @@
 </style>
 
 <div class="card card-pad" style="margin-bottom:18px">
+    {% if not is_manager %}
+    <div aria-label="Restaurant booking steps" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:18px">
+        <span class="badge badge-blue">1 Choose tables</span><i class="fas fa-arrow-right" aria-hidden="true"></i>
+        <span class="badge badge-gray">2 Guest information</span><i class="fas fa-arrow-right" aria-hidden="true"></i>
+        <span class="badge badge-gray">3 Review</span><i class="fas fa-arrow-right" aria-hidden="true"></i>
+        <span class="badge badge-gray">4 Payment</span>
+    </div>
+    {% endif %}
     <div class="grid-2 restaurant-details-layout" style="gap:28px">
         <div>
             <h3 style="margin-top:0"><i class="fas fa-utensils"></i> Restaurant Profile</h3>
@@ -182,9 +190,9 @@
                     </div>
                     <div class="restaurant-cart-lines" id="restaurantBookingCartItems"></div>
                     <div class="restaurant-cart-total"><span>Estimated deposit</span><strong id="restaurantBookingTotal">₱ 0.00</strong></div>
-                    <p class="restaurant-cart-note">Deposit: ₱ {{ deposit_per_guest|floatformat:2 }} per guest. Your booking summary and payment methods appear after you continue.</p>
+                    <p class="restaurant-cart-note">Deposit: ₱ {{ deposit_per_guest|floatformat:2 }} per guest. Review the saved booking before choosing a payment method.</p>
                 </div>
-                <div class="restaurant-cart-actions"><button type="button" class="ag-btn" id="restaurantConfirmBooking"><i class="fas fa-check"></i> Confirm Booking</button><a class="restaurant-cart-back" href="{% url 'restaurants:list' %}">Back to all restaurants</a></div>
+                <div class="restaurant-cart-actions"><button type="button" class="ag-btn" id="restaurantConfirmBooking"><i class="fas fa-arrow-right"></i> Continue to review</button><a class="restaurant-cart-back" href="{% url 'restaurants:list' %}">Back to all restaurants</a></div>
             </aside>
             {% endif %}
             </div>

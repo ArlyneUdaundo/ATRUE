@@ -269,10 +269,7 @@ class RestaurantReservationWorkflowTests(TestCase):
         reservation = Reservation.objects.get(customer=self.guest)
         self.assertRedirects(
             response,
-            reverse(
-                'transactions:bill_detail',
-                args=[bill_for_booking(reservation).pk],
-            ),
+            reverse('establishment_booking_review', args=['restaurant', reservation.pk]),
         )
         self.assertEqual(reservation.status, Reservation.Status.PENDING)
         self.assertEqual(reservation.number_of_guests, 2)
@@ -289,11 +286,21 @@ class RestaurantReservationWorkflowTests(TestCase):
                 notification_type=Notification.Type.RESTAURANT_RESERVATION_SUBMITTED,
             ).exists()
         )
-        payment_method = self.client.get(response.url)
+        review = self.client.get(response.url)
+        self.assertContains(review, 'Review Your Booking')
+        self.assertContains(review, 'Price Breakdown')
+        self.assertContains(review, 'Casa Test')
+        self.assertContains(review, 'Table A1')
+        self.assertContains(review, 'Rae Guest')
+
+        payment_step = self.client.post(response.url, {'action': 'proceed_payment'})
+        self.assertRedirects(
+            payment_step,
+            reverse('transactions:bill_detail', args=[bill_for_booking(reservation).pk]),
+        )
+        payment_method = self.client.get(payment_step.url)
         self.assertContains(payment_method, 'Complete your payment')
         self.assertContains(payment_method, 'Payment method')
-        self.assertContains(payment_method, 'Casa Test')
-        self.assertContains(payment_method, 'Table A1')
 
     def test_shared_restaurant_flow_saves_every_selected_table_in_one_submit(self):
         second_table = Table.objects.create(
@@ -340,9 +347,10 @@ class RestaurantReservationWorkflowTests(TestCase):
         detail = self.client.get(response.url)
         self.assertEqual(detail.status_code, 200)
         self.assertContains(detail, 'restaurantGuestInfoModal')
-        self.assertContains(detail, 'Continue to tables')
+        self.assertContains(detail, 'Save and Continue')
         self.assertContains(detail, 'restaurantBookingCart')
-        self.assertContains(detail, 'Confirm Booking')
+        self.assertContains(detail, 'Continue to review')
+        self.assertContains(detail, '4 Payment')
 
     def test_pay_now_checkout_does_not_confirm_a_guest_reservation(self):
         response = self.submit_direct_reservation(pay_later='')
