@@ -138,6 +138,12 @@
                 credentials: 'same-origin',
                 headers: { 'X-Requested-With': 'XMLHttpRequest' }
             });
+            if (form.matches('[data-activity-form]') && !response.redirected) {
+                var activityHtml = await response.text();
+                if (renderFormPage(activityHtml, new URL(form.action, window.location.href))) return;
+                body.innerHTML = '<div class="alert alert-error">Hindi na-save ang activity. Pakisubukan ulit.</div>';
+                return;
+            }
             if (form.matches('[data-staycation-form]') && response.headers.get('content-type', '').includes('application/json')) {
                 var staycationResult = await response.json();
                 if (!response.ok || !staycationResult.ok) {

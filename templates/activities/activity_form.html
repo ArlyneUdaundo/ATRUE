@@ -7,6 +7,7 @@
 
 <form method="post" class="card card-pad establishment-form-card" style="width:100%;margin:0 auto;max-width:760px" enctype="multipart/form-data" data-submit-loading data-activity-form>
     {% csrf_token %}
+    {% if save_errors %}<div class="alert alert-error" role="alert">{% for error in save_errors %}<div>{{ error }}</div>{% endfor %}</div>{% endif %}
     {% if not activity %}<input type="hidden" name="provider" value="{{ selected_provider.id|default:'' }}">{% endif %}
     <div class="form-group">
         <label>Name</label>

@@ -1,4 +1,5 @@
 from datetime import date
+from django.core.files.uploadedfile import SimpleUploadedFile
 
 from django.test import TestCase
 from django.contrib.auth import get_user_model
@@ -208,3 +209,26 @@ class AssignedActivityDirectoryTests(TestCase):
         self.assertRedirects(response, reverse('activities:manage'))
         self.activity.refresh_from_db()
         self.assertEqual(self.activity.schedule_date.isoformat(), '2030-10-13')
+
+    def test_activity_update_modal_receives_validation_errors(self):
+        self.client.force_login(self.instructor)
+        response = self.client.post(
+            reverse('activities:update_activity', args=[self.activity.pk]),
+            {
+                'name': self.activity.name,
+                'category': self.activity.category,
+                'duration_minutes': self.activity.duration_minutes,
+                'duration_unit': self.activity.duration_unit,
+                'schedule_date': '2030-10-13',
+                'fee': str(self.activity.fee),
+                'capacity': self.activity.capacity,
+                'status': self.activity.status,
+                'image': SimpleUploadedFile(
+                    'invalid.jpg', b'not an image', content_type='image/jpeg'),
+            },
+            HTTP_X_REQUESTED_WITH='XMLHttpRequest',
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertContains(
+            response, 'Please upload a valid JPG, JPEG, or PNG image.', status_code=400)

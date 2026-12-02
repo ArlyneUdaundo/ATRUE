@@ -209,8 +209,10 @@ def update_activity(request, activity_id):
         try:
             _save_activity(request, activity.provider, instance=activity)
         except ValidationError as exc:
-            messages.error(request, ' '.join(exc.messages))
-            return render(request, 'activities/activity_form.html', {'activity': activity}, status=400)
+            return render(request, 'activities/activity_form.html', {
+                'activity': activity,
+                'save_errors': exc.messages,
+            }, status=400)
         from simulation.completion import record_establishment_task_event
         record_establishment_task_event(request.user, 'ESTABLISHMENT_UPDATED', activity)
         log_activity(request.user, "Updated activity", activity.name)
