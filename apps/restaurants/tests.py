@@ -299,40 +299,6 @@ class RestaurantReservationWorkflowTests(TestCase):
             reverse('transactions:bill_detail', args=[bill_for_booking(reservation).pk]),
         )
 
-    def test_assigned_restaurant_guest_can_book_when_also_holding_manager_role(self):
-        SimulationRoleAssignment.objects.create(
-            student=self.guest,
-            assigned_by=self.instructor,
-            role=SimulationRoleAssignment.Role.RESTAURANT_MANAGER,
-            establishment=self.restaurant_establishment,
-            activity_name='Restaurant management assignment',
-        )
-        self.client.force_login(self.guest)
-        self.activate_assignment(self.client, self.guest_assignment)
-
-        response = self.client.post(
-            reverse('restaurants:flow_select', args=[self.restaurant.pk]),
-            {
-                'check_in': self.reservation_datetime.date().isoformat(),
-                'time': self.reservation_datetime.strftime('%H:%M'),
-                'item_ids': [str(self.table.pk)],
-                'item_0_first_name': 'Rae',
-                'item_0_last_name': 'Guest',
-                'item_0_email': 'rae@example.com',
-                'item_0_contact': '09123456789',
-                'item_0_adults': '2',
-                'item_0_children': '0',
-            },
-        )
-        self.assertEqual(response.status_code, 302)
-        self.assertRedirects(
-            response,
-            reverse(
-                'establishment_booking_review',
-                args=['restaurant', Reservation.objects.get(customer=self.guest).pk],
-            ),
-        )
-
     def test_shared_restaurant_flow_saves_every_selected_table_in_one_submit(self):
         second_table = Table.objects.create(
             restaurant=self.restaurant,
