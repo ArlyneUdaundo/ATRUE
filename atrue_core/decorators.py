@@ -35,6 +35,8 @@ def student_booking_required(view_func):
                     ('airlines', 'book_itinerary'): 'PASSENGER_AIRLINE',
                     ('activities', 'book_activity'): 'ACTIVITY_GUEST',
                     ('activities', 'flow_select'): 'ACTIVITY_GUEST',
+                    ('restaurants', 'book'): 'RESTAURANT_GUEST',
+                    ('restaurants', 'flow_select'): 'RESTAURANT_GUEST',
                     ('hotels', 'group_start'): 'GUEST_HOTEL',
                     ('hotels', 'group_select_rooms'): 'GUEST_HOTEL',
                     ('hotels', 'group_guests'): 'GUEST_HOTEL',
