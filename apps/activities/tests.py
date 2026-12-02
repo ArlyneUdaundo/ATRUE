@@ -175,3 +175,36 @@ class AssignedActivityDirectoryTests(TestCase):
         response = self.client.get(reverse('activities:manage'))
         self.assertContains(response, self.activity.name)
         self.assertContains(response, self.other_activity.name)
+
+    def test_activity_manager_can_update_the_activity_schedule_date(self):
+        self.client.force_login(self.instructor)
+        form = self.client.get(
+            reverse('activities:update_activity', args=[self.activity.pk]),
+        )
+        self.assertContains(form, 'name="schedule_date"')
+        self.assertContains(form, 'data-adp-autocommit')
+
+        response = self.client.post(
+            reverse('activities:update_activity', args=[self.activity.pk]),
+            {
+                'name': self.activity.name,
+                'description': self.activity.description,
+                'category': self.activity.category,
+                'location': self.activity.location,
+                'meeting_point': self.activity.meeting_point,
+                'duration_minutes': self.activity.duration_minutes,
+                'duration_unit': self.activity.duration_unit,
+                'schedule_date': '2030-10-13',
+                'schedule_time': '08:00',
+                'fee': str(self.activity.fee),
+                'capacity': self.activity.capacity,
+                'requirements': self.activity.requirements,
+                'required_equipment': self.activity.required_equipment,
+                'required_documents': self.activity.required_documents,
+                'status': self.activity.status,
+            },
+        )
+
+        self.assertRedirects(response, reverse('activities:manage'))
+        self.activity.refresh_from_db()
+        self.assertEqual(self.activity.schedule_date.isoformat(), '2030-10-13')

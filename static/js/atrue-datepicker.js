@@ -529,6 +529,9 @@
         }
         applyRangeClasses(controller);
         renderSummary(controller);
+        if (!controller.range && controller.input.hasAttribute('data-adp-autocommit')) {
+            commit(controller);
+        }
     }
 
     function commit(controller) {
