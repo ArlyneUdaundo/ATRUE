@@ -834,7 +834,13 @@ def bill_detail(request, bill_id):
             payment_summary['details'] = [str(booking)]
         elif app == 'restaurants':
             establishment = booking.table.restaurant
-            payment_summary['details'] = [str(booking)]
+            payment_summary['quantity_label'] = 'Tables'
+            payment_summary['start_date'] = booking.reservation_datetime
+            payment_summary['details'] = [
+                f'Table {booking.table.table_number} · '
+                f'{booking.number_of_guests} guest(s) · '
+                f'{booking.reservation_datetime:%I:%M %p}',
+            ]
         elif app == 'activities':
             establishment = booking.activity.provider
             payment_summary['details'] = [str(booking)]

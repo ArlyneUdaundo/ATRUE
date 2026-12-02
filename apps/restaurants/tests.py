@@ -269,7 +269,10 @@ class RestaurantReservationWorkflowTests(TestCase):
         reservation = Reservation.objects.get(customer=self.guest)
         self.assertRedirects(
             response,
-            reverse('establishment_booking_review', args=['restaurant', reservation.pk]),
+            reverse(
+                'transactions:bill_detail',
+                args=[bill_for_booking(reservation).pk],
+            ),
         )
         self.assertEqual(reservation.status, Reservation.Status.PENDING)
         self.assertEqual(reservation.number_of_guests, 2)
@@ -286,18 +289,11 @@ class RestaurantReservationWorkflowTests(TestCase):
                 notification_type=Notification.Type.RESTAURANT_RESERVATION_SUBMITTED,
             ).exists()
         )
-        review = self.client.get(response.url)
-        self.assertContains(review, 'Review Your Booking')
-        self.assertContains(review, 'Price Breakdown')
-        self.assertContains(review, 'Casa Test')
-        self.assertContains(review, 'Table A1')
-        self.assertContains(review, 'Rae Guest')
-
-        payment = self.client.post(response.url, {'action': 'proceed_payment'})
-        self.assertRedirects(
-            payment,
-            reverse('transactions:bill_detail', args=[bill_for_booking(reservation).pk]),
-        )
+        payment_method = self.client.get(response.url)
+        self.assertContains(payment_method, 'Complete your payment')
+        self.assertContains(payment_method, 'Payment method')
+        self.assertContains(payment_method, 'Casa Test')
+        self.assertContains(payment_method, 'Table A1')
 
     def test_shared_restaurant_flow_saves_every_selected_table_in_one_submit(self):
         second_table = Table.objects.create(

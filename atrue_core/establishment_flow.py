@@ -2329,10 +2329,10 @@ def handle_flow(request, adapter_key, pk):
         _record_guest_booking_progress(request, booking)
         messages.success(
             request,
-            'Reservation details saved. Submit payment for Billing Officer verification; '
+            'Reservation details saved. Choose a payment method and submit payment for Billing Officer verification; '
             'the Restaurant Reservation Officer can confirm it after payment is verified.',
         )
-        return redirect(_review_url(adapter, booking))
+        return redirect('transactions:bill_detail', bill.id)
     elif total <= Decimal('0.00'):
         # A free landmark/entry pass has a fully paid zero-balance bill but
         # cannot create a zero-value Payment (record_payment rejects <= 0).

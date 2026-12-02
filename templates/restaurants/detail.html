@@ -182,9 +182,9 @@
                     </div>
                     <div class="restaurant-cart-lines" id="restaurantBookingCartItems"></div>
                     <div class="restaurant-cart-total"><span>Estimated deposit</span><strong id="restaurantBookingTotal">₱ 0.00</strong></div>
-                    <p class="restaurant-cart-note">Deposit: ₱ {{ deposit_per_guest|floatformat:2 }} per guest. Review your reservation and continue to payment after submission.</p>
+                    <p class="restaurant-cart-note">Deposit: ₱ {{ deposit_per_guest|floatformat:2 }} per guest. Your booking summary and payment methods appear after you continue.</p>
                 </div>
-                <div class="restaurant-cart-actions"><button type="button" class="ag-btn" id="restaurantConfirmBooking"><i class="fas fa-arrow-right"></i> Continue to review &amp; payment</button><a class="restaurant-cart-back" href="{% url 'restaurants:list' %}">Back to all restaurants</a></div>
+                <div class="restaurant-cart-actions"><button type="button" class="ag-btn" id="restaurantConfirmBooking"><i class="fas fa-check"></i> Confirm Booking</button><a class="restaurant-cart-back" href="{% url 'restaurants:list' %}">Back to all restaurants</a></div>
             </aside>
             {% endif %}
             </div>
