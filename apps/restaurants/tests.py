@@ -335,6 +335,48 @@ class RestaurantReservationWorkflowTests(TestCase):
             {Reservation.Status.PENDING},
         )
 
+    def test_assigned_restaurant_guest_reaches_payment_from_booking_review(self):
+        SimulationRoleAssignment.objects.create(
+            student=self.guest,
+            assigned_by=self.instructor,
+            role=SimulationRoleAssignment.Role.HOTEL_MANAGER,
+            establishment=self.restaurant_establishment,
+            activity_name='Additional management assignment',
+        )
+        self.client.force_login(self.guest)
+
+        response = self.client.post(
+            reverse('restaurants:flow_select', args=[self.restaurant.pk]),
+            {
+                'check_in': self.reservation_datetime.date().isoformat(),
+                'time': self.reservation_datetime.strftime('%H:%M'),
+                'item_ids': [str(self.table.pk)],
+                'item_0_first_name': 'Rae',
+                'item_0_last_name': 'Guest',
+                'item_0_email': 'rae@example.com',
+                'item_0_contact': '09123456789',
+                'item_0_adults': '2',
+                'item_0_children': '0',
+            },
+        )
+        self.assertTrue(response.url.startswith('/booking-review/'), response.url)
+        reservation = Reservation.objects.get(customer=self.guest)
+        self.assertRedirects(
+            response,
+            reverse('establishment_booking_review', args=['restaurant', reservation.pk]),
+        )
+
+        review_url = response.url
+        review = self.client.get(review_url)
+        self.assertEqual(review.status_code, 200)
+        payment_step = self.client.post(review_url, {'action': 'proceed_payment'})
+        self.assertRedirects(
+            payment_step,
+            reverse('transactions:bill_detail', args=[bill_for_booking(reservation).pk]),
+        )
+        payment_method = self.client.get(payment_step.url)
+        self.assertContains(payment_method, 'Payment method')
+
     def test_restaurant_reserve_uses_detail_page_guest_modal_and_cart(self):
         self.client.force_login(self.guest)
         self.activate_assignment(self.client, self.guest_assignment)

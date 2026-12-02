@@ -35,6 +35,8 @@ def student_booking_required(view_func):
                     ('airlines', 'book_itinerary'): 'PASSENGER_AIRLINE',
                     ('activities', 'book_activity'): 'ACTIVITY_GUEST',
                     ('activities', 'flow_select'): 'ACTIVITY_GUEST',
+                    ('restaurants', 'book'): 'RESTAURANT_GUEST',
+                    ('restaurants', 'flow_select'): 'RESTAURANT_GUEST',
                     ('hotels', 'group_start'): 'GUEST_HOTEL',
                     ('hotels', 'group_select_rooms'): 'GUEST_HOTEL',
                     ('hotels', 'group_guests'): 'GUEST_HOTEL',
@@ -43,15 +45,58 @@ def student_booking_required(view_func):
                     ('hotels', 'book'): 'GUEST_HOTEL',
                 }
                 task_role = role_by_booking_route.get((namespace, url_name))
+                if (
+                    task_role is None
+                    and namespace in (None, '')
+                    and url_name == 'establishment_booking_review'
+                    and kwargs.get('category') == 'restaurant'
+                ):
+                    task_role = 'RESTAURANT_GUEST'
                 if task_role:
                     from simulation.models import SimulationRoleAssignment
 
-                    task_guest_booking = SimulationRoleAssignment.objects.filter(
-                        pk=request.session.get('active_simulation_task_assignment'),
+                    active_assignments = SimulationRoleAssignment.objects.filter(
                         student=user,
-                        role=task_role,
                         status=SimulationRoleAssignment.AssignmentStatus.ACTIVE,
-                    ).exists()
+                    )
+                    if task_role == 'RESTAURANT_GUEST':
+                        # Restaurant customers can arrive through either the
+                        # dedicated Restaurant Guest assignment or the shared
+                        # Hotel Guest account. Keep this scoped to
+                        # the restaurant attached to the booking or route.
+                        restaurant_id = None
+                        if namespace == 'restaurants':
+                            if url_name == 'flow_select':
+                                restaurant_id = kwargs.get('restaurant_id')
+                            elif url_name == 'book':
+                                from restaurants.models import Table
+                                restaurant_id = Table.objects.filter(
+                                    pk=kwargs.get('table_id'),
+                                ).values_list('restaurant_id', flat=True).first()
+                        elif url_name == 'establishment_booking_review':
+                            from restaurants.models import Reservation
+                            restaurant_id = Reservation.objects.filter(
+                                pk=kwargs.get('booking_id'), customer=user,
+                            ).values_list('table__restaurant_id', flat=True).first()
+
+                        task_guest_booking = user.account_type in {
+                            'GUEST_HOTEL', 'RESTAURANT_GUEST',
+                        }
+                        if restaurant_id:
+                            task_guest_booking = task_guest_booking or active_assignments.filter(
+                                role='RESTAURANT_GUEST',
+                                establishment__type='RESTAURANT',
+                                establishment__entity_id=restaurant_id,
+                            ).exists()
+                        else:
+                            task_guest_booking = task_guest_booking or active_assignments.filter(
+                                role='RESTAURANT_GUEST',
+                            ).exists()
+                    else:
+                        task_guest_booking = active_assignments.filter(
+                            pk=request.session.get('active_simulation_task_assignment'),
+                            role=task_role,
+                        ).exists()
             if not task_guest_booking:
                 messages.warning(
                     request,
