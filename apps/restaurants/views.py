@@ -392,6 +392,8 @@ def restaurant_detail(request, restaurant_id):
     if restaurant.status != Restaurant.Status.ACTIVE and not is_manager:
         messages.error(request, "This restaurant is currently unavailable.")
         return redirect('restaurants:list')
+    if not is_manager:
+        return redirect('restaurants:flow_select', restaurant.pk)
     return render(request, 'restaurants/detail.html', {
         'restaurant': restaurant,
         'deposit_per_guest': DEPOSIT_PER_GUEST,
@@ -903,7 +905,4 @@ def restaurant_flow_select(request, restaurant_id):
     from atrue_core.establishment_flow import handle_flow
 
     _require_assigned_restaurant(request, restaurant_id)
-    if request.method == 'GET':
-        restaurant = get_object_or_404(Restaurant, pk=restaurant_id)
-        return redirect('restaurants:detail', restaurant.slug)
     return handle_flow(request, 'restaurant', restaurant_id)
