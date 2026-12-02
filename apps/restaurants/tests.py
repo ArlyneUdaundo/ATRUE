@@ -247,6 +247,14 @@ class RestaurantReservationWorkflowTests(TestCase):
         self.client.force_login(self.guest)
         self.activate_assignment(self.client, self.guest_assignment)
         guest_detail = self.client.get(review_url)
+        reservation.status = Reservation.Status.CHECKED_IN
+        reservation.save(update_fields=['status'])
+        progress = assignment_progress_data(self.guest_assignment)
+        confirmation_task = next(
+            task for task in progress['tasks']
+            if task['key'] == 'restaurant_guest.reservation_confirmation'
+        )
+        self.assertEqual(confirmation_task['state'], 'completed')
         self.assertContains(
             guest_detail,
             'CONFIRMED — Your table has been reserved.',

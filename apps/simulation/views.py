@@ -988,7 +988,7 @@ def _booking_for_assignment(assignment, completions):
     if booking_type == 'RESTAURANT' and assignment.student_id:
         return model._default_manager.filter(
             customer_id=assignment.student_id,
-            status='CONFIRMED',
+            confirmed_at__isnull=False,
         ).order_by('-pk').first()
     # Never infer from a student's latest booking. Concurrent sessions and
     # ordinary bookings must not leak state into this assignment's checklist.
@@ -1022,10 +1022,10 @@ def _guest_task_state(task, completion, booking, awaiting_payment):
         booking is not None
         and booking._meta.app_label == 'restaurants'
         and task.get('key') == 'restaurant_guest.reservation_confirmation'
-        and booking.status == 'CONFIRMED'
+        and booking.confirmed_at is not None
     ):
-        # Older restaurant reservations may predate the guest progress event.
-        # The saved domain status is authoritative for this confirmation step.
+        # Restaurant bookings can move beyond CONFIRMED after the officer's
+        # action. Keep the guest task complete based on its confirmation time.
         return 'completed'
     if booking is not None and any(
             event in task.get('completion_events', ())
