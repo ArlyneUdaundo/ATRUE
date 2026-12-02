@@ -381,6 +381,8 @@ def delete_restaurant(request, restaurant_id):
 
 def restaurant_detail(request, restaurant_id):
     """FR-011 VIEW Restaurant â€“ full detail profile (tables)."""
+    from .services import DEPOSIT_PER_GUEST
+
     restaurant = get_object_by_slug_or_404(
         Restaurant.objects.prefetch_related('tables', 'photos'),
         restaurant_id,
@@ -392,6 +394,7 @@ def restaurant_detail(request, restaurant_id):
         return redirect('restaurants:list')
     return render(request, 'restaurants/detail.html', {
         'restaurant': restaurant,
+        'deposit_per_guest': DEPOSIT_PER_GUEST,
         'is_manager': is_manager,
         'primary_guest': {
             'first_name': (request.user.first_name or request.user.username).strip(),

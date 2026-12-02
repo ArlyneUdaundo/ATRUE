@@ -181,10 +181,10 @@
                         <div class="restaurant-cart-row"><span>Tables to reserve</span><b id="restaurantBookingTableCount">0</b></div>
                     </div>
                     <div class="restaurant-cart-lines" id="restaurantBookingCartItems"></div>
-                    <div class="restaurant-cart-total"><span>Estimated total</span><strong id="restaurantBookingTotal">₱ 0.00</strong></div>
-                    <p class="restaurant-cart-note">Your reservation will remain pending until a Restaurant Reservation Officer confirms it.</p>
+                    <div class="restaurant-cart-total"><span>Estimated deposit</span><strong id="restaurantBookingTotal">₱ 0.00</strong></div>
+                    <p class="restaurant-cart-note">Deposit: ₱ {{ deposit_per_guest|floatformat:2 }} per guest. Review your reservation and continue to payment after submission.</p>
                 </div>
-                <div class="restaurant-cart-actions"><button type="button" class="ag-btn" id="restaurantConfirmBooking"><i class="fas fa-check"></i> Confirm Booking</button><a class="restaurant-cart-back" href="{% url 'restaurants:list' %}">Back to all restaurants</a></div>
+                <div class="restaurant-cart-actions"><button type="button" class="ag-btn" id="restaurantConfirmBooking"><i class="fas fa-arrow-right"></i> Continue to review &amp; payment</button><a class="restaurant-cart-back" href="{% url 'restaurants:list' %}">Back to all restaurants</a></div>
             </aside>
             {% endif %}
             </div>
@@ -218,6 +218,7 @@
         var tableWorkspace = cart && cart.closest('.restaurant-table-workspace');
         var error = document.getElementById('restaurantGuestError');
         var fieldsBox = document.getElementById('restaurantBookingFields');
+        var depositPerGuest = Number('{{ deposit_per_guest|default:0 }}') || 0;
         function openGuest(tableButton) {
             pendingTable = tableButton || null;
             var perTable = Boolean(pendingTable && selected.length);
@@ -270,6 +271,7 @@
             document.getElementById('restaurantBookingTimeSummary').textContent = reservationTime || '—';
             document.getElementById('restaurantBookingGuestSummary').textContent = guests + ' guest' + (guests === 1 ? '' : 's');
             document.getElementById('restaurantBookingTableCount').textContent = String(selected.length);
+            document.getElementById('restaurantBookingTotal').textContent = '₱ ' + (guests * depositPerGuest).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
             document.getElementById('restaurantConfirmBooking').disabled = !selected.length;
             fieldsBox.innerHTML = '';
             selected.forEach(function (t, i) {
