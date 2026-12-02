@@ -328,20 +328,21 @@ class RestaurantReservationWorkflowTests(TestCase):
             {Reservation.Status.PENDING},
         )
 
-    def test_restaurant_guest_opens_hotel_style_table_selection_flow(self):
+    def test_restaurant_reserve_uses_detail_page_guest_modal_and_cart(self):
         self.client.force_login(self.guest)
         self.activate_assignment(self.client, self.guest_assignment)
         response = self.client.get(
-            reverse('restaurants:detail', args=[self.restaurant.slug]))
+            reverse('restaurants:flow_select', args=[self.restaurant.pk]))
         self.assertRedirects(
             response,
-            reverse('restaurants:flow_select', args=[self.restaurant.pk]),
+            reverse('restaurants:detail', args=[self.restaurant.slug]),
         )
-        selection = self.client.get(response.url)
-        self.assertEqual(selection.status_code, 200)
-        self.assertContains(selection, '1 table at Casa Test')
-        self.assertContains(selection, 'restaurantLeadGuestModal')
-        self.assertContains(selection, 'Confirm Booking Now')
+        detail = self.client.get(response.url)
+        self.assertEqual(detail.status_code, 200)
+        self.assertContains(detail, 'restaurantGuestInfoModal')
+        self.assertContains(detail, 'Continue to tables')
+        self.assertContains(detail, 'restaurantBookingCart')
+        self.assertContains(detail, 'Confirm Booking')
 
     def test_pay_now_checkout_does_not_confirm_a_guest_reservation(self):
         response = self.submit_direct_reservation(pay_later='')
