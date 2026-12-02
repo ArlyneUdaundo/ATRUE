@@ -221,6 +221,13 @@ class RestaurantReservationWorkflowTests(TestCase):
             if task['key'] == 'restaurant_guest.reservation_confirmation'
         )
         self.assertEqual(confirmation_task['state'], 'completed')
+        guest_confirmation.delete()
+        progress = assignment_progress_data(self.guest_assignment)
+        confirmation_task = next(
+            task for task in progress['tasks']
+            if task['key'] == 'restaurant_guest.reservation_confirmation'
+        )
+        self.assertEqual(confirmation_task['state'], 'completed')
 
         confirmation = Notification.objects.get(
             recipient=self.guest,

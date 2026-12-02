@@ -982,6 +982,14 @@ def _booking_for_assignment(assignment, completions):
         )
         if booking is not None:
             return booking
+    # Restaurant confirmation progress can outlive the completion event that
+    # originally linked its booking. Resolve a confirmed reservation for the
+    # assigned guest so older assignments do not remain pending forever.
+    if booking_type == 'RESTAURANT' and assignment.student_id:
+        return model._default_manager.filter(
+            customer_id=assignment.student_id,
+            status='CONFIRMED',
+        ).order_by('-pk').first()
     # Never infer from a student's latest booking. Concurrent sessions and
     # ordinary bookings must not leak state into this assignment's checklist.
     return None
@@ -1009,6 +1017,15 @@ def _guest_task_state(task, completion, booking, awaiting_payment):
             return 'failed'
         if completion.status == SimulationAssignmentTaskCompletion.Status.CANCELLED:
             return 'cancelled'
+        return 'completed'
+    if (
+        booking is not None
+        and booking._meta.app_label == 'restaurants'
+        and task.get('key') == 'restaurant_guest.reservation_confirmation'
+        and booking.status == 'CONFIRMED'
+    ):
+        # Older restaurant reservations may predate the guest progress event.
+        # The saved domain status is authoritative for this confirmation step.
         return 'completed'
     if booking is not None and any(
             event in task.get('completion_events', ())
