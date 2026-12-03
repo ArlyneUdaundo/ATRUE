@@ -168,7 +168,7 @@ def pending_cancellation_request(booking):
     return latest if latest is not None and latest.status == Cancellation.Status.REQUESTED else None
 
 
-def _notify_billing_officers(booking, message):
+def _notify_billing_officers(booking, message, *, title='Flight cancellation request'):
     """Tell the airline's Billing Officers that a request needs review."""
     from notifications.services import notify_many
     from simulation.completion import establishment_for_booking
@@ -191,7 +191,7 @@ def _notify_billing_officers(booking, message):
         message,
         establishment=establishment,
         related_object=booking,
-        title='Flight cancellation request',
+        title=title,
     )
 
 

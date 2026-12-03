@@ -1,4 +1,4 @@
-from datetime import date, timedelta
+from datetime import date, time, timedelta
 from decimal import Decimal
 import tempfile
 
@@ -12,6 +12,7 @@ from airlines import services
 from airlines.models import Airline, Booking, Flight, FlightItinerary
 from establishments.models import establishment_for_instance
 from simulation.models import SimulationRoleAssignment, SimulationSession
+from simulation.task_routing import task_operation_for
 from transactions.models import Bill, Cancellation, Payment
 
 User = get_user_model()
@@ -214,6 +215,53 @@ class CancellationRefundTests(TestCase):
         self.assertEqual(self.payment.status, Payment.Status.REFUNDED)
         self.assertEqual(cancellation.status, Cancellation.Status.APPROVED)
         self.assertEqual(cancellation.processed_by, self.officer)
+
+    def test_airline_billing_task_shows_submitted_passenger_payment(self):
+        instructor = User.objects.create_user(
+            'airline-payment-instructor', password='pw',
+            account_type=User.AccountType.INSTRUCTOR)
+        session = SimulationSession.objects.create(
+            name='Airline Payment Simulation', instructor=instructor,
+            status=SimulationSession.Status.ACTIVE,
+            session_date=date.today(), start_time=time.min, end_time=time.max)
+        establishment = establishment_for_instance(self.airline, create=True)
+        assignment = SimulationRoleAssignment.objects.create(
+            student=self.officer, assigned_by=instructor,
+            role='AIRLINE_BILLING_OFFICER', session=session,
+            establishment=establishment)
+
+        self.passenger.first_name = 'Arlyne'
+        self.passenger.last_name = 'Udaundo'
+        self.passenger.save(update_fields=['first_name', 'last_name'])
+        pending_booking = Booking.objects.create(
+            passenger=self.passenger, flight=self.flight,
+            status=Booking.Status.PENDING, total_bill=Decimal('1500.00'))
+        pending_bill = Bill.objects.create(
+            service='flight', customer=self.passenger,
+            total_amount=Decimal('1500.00'), amount_paid=Decimal('0.00'),
+            balance_due=Decimal('1500.00'), status=Bill.Status.UNPAID)
+        pending_bill.link_to_booking(pending_booking)
+        pending_bill.save()
+        pending_payment = Payment.objects.create(
+            bill=pending_bill, customer=self.passenger,
+            amount=Decimal('1500.00'), method='GCASH',
+            status=Payment.Status.PENDING)
+        pending_payment.link_to_booking(pending_booking)
+        pending_payment.save(update_fields=['content_type', 'object_id'])
+
+        operation = task_operation_for(assignment)
+        self.assertEqual(operation['route'], 'transactions:payment_review')
+
+        self.client.force_login(self.officer)
+        client_session = self.client.session
+        client_session['active_simulation_task_assignment'] = assignment.pk
+        client_session.save()
+        page = self.client.get(reverse(operation['route']))
+
+        self.assertEqual(page.status_code, 200, page.get('Location'))
+        self.assertContains(page, 'Arlyne Udaundo')
+        self.assertContains(page, pending_booking.booking_reference)
+        self.assertContains(page, 'Pending')
 
     @override_settings(
         DEBUG=True, SUPABASE_PRIVATE_STORAGE_CONFIGURED=False,

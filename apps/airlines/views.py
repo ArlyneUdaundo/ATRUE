@@ -4955,6 +4955,13 @@ def _complete_database_passenger_payment(request, ticket, method, method_label):
                 booking.save(update_fields=['status'])
                 log_activity(request.user, 'Submitted flight booking payment',
                              booking.booking_reference)
+                from airlines.services import _notify_billing_officers
+                _notify_billing_officers(
+                    booking,
+                    f'Payment for flight booking {booking.booking_reference} is '
+                    'waiting for your verification.',
+                    title='Flight payment awaiting verification',
+                )
         except ValueError as exc:
             messages.error(request, str(exc))
             return redirect('airlines:passenger_payment')
