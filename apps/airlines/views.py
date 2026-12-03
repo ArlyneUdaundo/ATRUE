@@ -5863,7 +5863,8 @@ def bookings(request):
             active_assignment)
         session_bookings = Q(booking_reference__in=verified_session_references)
         if (active_assignment
-                and active_assignment.role == 'AIRLINE_FRONT_DESK'):
+                and active_assignment.role in {
+                    'AIRLINE_FRONT_DESK', 'AIRLINE_TICKETING_OFFICER'}):
             verified_session_references = _session_front_desk_booking_references(
                 active_assignment, verified_session_references)
             session_bookings = Q(booking_reference__in=verified_session_references)
@@ -5948,14 +5949,23 @@ def _session_payment_verified_references(assignment):
 
     return SimulationAssignmentTaskCompletion.objects.filter(
         assignment__role='PASSENGER_AIRLINE',
-        assignment__session_id=assignment.session_id,
+        **_airline_assignment_scope(assignment, prefix='assignment__'),
         completion_event='PAYMENT_VERIFIED',
     ).exclude(booking_reference='').values_list('booking_reference', flat=True)
 
 
+def _airline_assignment_scope(assignment, *, prefix=''):
+    if assignment.session_id is not None:
+        return {f'{prefix}session_id': assignment.session_id}
+    scope = {f'{prefix}activity_name': assignment.activity_name}
+    if assignment.assigned_by_id:
+        scope[f'{prefix}assigned_by_id'] = assignment.assigned_by_id
+    return scope
+
+
 def _session_front_desk_booking_references(assignment, payment_references=()):
     """Find verified airline bookings confirmed by this session's Reservation Officer."""
-    if assignment is None or assignment.session_id is None:
+    if assignment is None:
         return payment_references
     from django.contrib.contenttypes.models import ContentType
     from simulation.models import SimulationRoleAssignment
@@ -5965,7 +5975,7 @@ def _session_front_desk_booking_references(assignment, payment_references=()):
         role='AIRLINE_RESERVATION_AGENT',
         status__in=(SimulationRoleAssignment.AssignmentStatus.ACTIVE,
                     SimulationRoleAssignment.AssignmentStatus.DONE),
-        session_id=assignment.session_id,
+        **_airline_assignment_scope(assignment),
     ).values_list('student_id', flat=True)
     booking_type = ContentType.objects.get_for_model(Booking)
     fully_verified_bill_ids = Bill.objects.filter(
@@ -5976,7 +5986,7 @@ def _session_front_desk_booking_references(assignment, payment_references=()):
     from simulation.models import SimulationAssignmentTaskCompletion
     passenger_selected_references = SimulationAssignmentTaskCompletion.objects.filter(
         assignment__role='PASSENGER_AIRLINE',
-        assignment__session_id=assignment.session_id,
+        **_airline_assignment_scope(assignment, prefix='assignment__'),
         completion_event='CUSTOMER_BOOKING_SUBMITTED',
     ).exclude(booking_reference='').values_list('booking_reference', flat=True)
     passenger_assignments = SimulationRoleAssignment.objects.filter(
@@ -5984,8 +5994,8 @@ def _session_front_desk_booking_references(assignment, payment_references=()):
         role='PASSENGER_AIRLINE',
         status__in=(SimulationRoleAssignment.AssignmentStatus.ACTIVE,
                     SimulationRoleAssignment.AssignmentStatus.DONE),
-        session_id=assignment.session_id,
         assigned_at__lte=OuterRef('created_at'),
+        **_airline_assignment_scope(assignment),
     )
     session_passenger_booking_ids = Booking.objects.filter(
         pk__in=fully_verified_bill_ids,

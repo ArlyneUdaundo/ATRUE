@@ -248,6 +248,13 @@ class CancellationRefundTests(TestCase):
             student=front_desk, assigned_by=instructor,
             role='AIRLINE_FRONT_DESK', session=session,
             establishment=establishment)
+        legacy_front_desk = User.objects.create_user(
+            'airline-legacy-front-desk', password='pw',
+            account_type=User.AccountType.STUDENT)
+        legacy_front_desk_assignment = SimulationRoleAssignment.objects.create(
+            student=legacy_front_desk, assigned_by=instructor,
+            role='AIRLINE_TICKETING_OFFICER',
+            activity_name=session.name, establishment=establishment)
         passenger_assignment = SimulationRoleAssignment.objects.create(
             student=self.passenger, assigned_by=instructor,
             role='PASSENGER_AIRLINE', session=session)
@@ -392,6 +399,17 @@ class CancellationRefundTests(TestCase):
             checkin, reverse('airlines:booking_detail', args=[pending_booking.pk]))
         pending_booking.refresh_from_db()
         self.assertEqual(pending_booking.status, Booking.Status.CHECKED_IN)
+
+        legacy_front_desk_client = Client()
+        legacy_front_desk_client.force_login(legacy_front_desk)
+        legacy_session = legacy_front_desk_client.session
+        legacy_session['active_simulation_task_assignment'] = legacy_front_desk_assignment.pk
+        legacy_session.save()
+        legacy_list = legacy_front_desk_client.get(reverse('airlines:bookings'))
+        self.assertEqual(legacy_list.status_code, 200)
+        self.assertIn(
+            pending_booking.pk,
+            [booking.pk for booking in legacy_list.context['bookings'].object_list])
 
     @override_settings(
         DEBUG=True, SUPABASE_PRIVATE_STORAGE_CONFIGURED=False,
