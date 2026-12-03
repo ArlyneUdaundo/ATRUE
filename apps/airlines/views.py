@@ -5849,11 +5849,18 @@ def bookings(request):
     qs = Booking.objects.select_related('passenger', 'flight__airline')
     airline_ids = _assigned_airline_ids_for_management(request)
     if airline_ids is not None:
-        verified_session_references = _reservation_payment_verified_references(
-            getattr(request, 'active_simulation_assignment', None))
+        active_assignment = getattr(request, 'active_simulation_assignment', None)
+        verified_session_references = _session_payment_verified_references(
+            active_assignment)
+        session_bookings = Q(booking_reference__in=verified_session_references)
+        if (active_assignment
+                and active_assignment.role == 'AIRLINE_FRONT_DESK'):
+            session_bookings &= Q(status__in=(
+                Booking.Status.CONFIRMED, Booking.Status.CHECKED_IN,
+                Booking.Status.CHECKED_OUT))
         qs = qs.filter(
             Q(flight__airline_id__in=airline_ids)
-            | Q(booking_reference__in=verified_session_references)
+            | session_bookings
         )
     q = request.GET.get('q', '')
     status = request.GET.get('status', '')
@@ -5907,15 +5914,22 @@ def _assigned_airline_ids(user):
     airline_type = ContentType.objects.get_for_model(Airline)
     return SimulationRoleAssignment.objects.filter(
         student=user,
-        role=SimulationRoleAssignment.Role.AIRLINE_RESERVATION_AGENT,
+        role__in=(
+            SimulationRoleAssignment.Role.AIRLINE_RESERVATION_AGENT,
+            SimulationRoleAssignment.Role.AIRLINE_FRONT_DESK,
+            'AIRLINE_TICKETING_OFFICER',
+        ),
         status=SimulationRoleAssignment.AssignmentStatus.ACTIVE,
         establishment__entity_type=airline_type,
     ).values_list('establishment__entity_id', flat=True)
 
 
-def _reservation_payment_verified_references(assignment):
+def _session_payment_verified_references(assignment):
     if (assignment is None
-            or assignment.role != 'AIRLINE_RESERVATION_AGENT'
+            or assignment.role not in {
+                'AIRLINE_RESERVATION_AGENT', 'AIRLINE_FRONT_DESK',
+                'AIRLINE_TICKETING_OFFICER',
+            }
             or assignment.session_id is None):
         return []
     from simulation.models import SimulationAssignmentTaskCompletion
@@ -5927,13 +5941,15 @@ def _reservation_payment_verified_references(assignment):
     ).exclude(booking_reference='').values_list('booking_reference', flat=True)
 
 
-def _reservation_agent_can_access_airline(user, booking, session_id=None):
+def _airline_assignment_can_access_booking(
+        user, booking, session_id=None, *, allowed_statuses=None):
     from establishments.models import establishment_for_instance
 
     establishment = establishment_for_instance(booking.flight.airline)
     if establishment and establishment.entity_id in set(_assigned_airline_ids(user)):
         return True
-    if not session_id or not getattr(booking, 'booking_reference', ''):
+    if (not session_id or not getattr(booking, 'booking_reference', '')
+            or (allowed_statuses and booking.status not in allowed_statuses)):
         return False
     from simulation.models import SimulationAssignmentTaskCompletion
 
@@ -5968,10 +5984,23 @@ def booking_detail(request, booking_id):
         and not can_access_module(request.user, 'airlines')
     )
     if reservation_agent_restricted:
-        can_manage = _reservation_agent_can_access_airline(
+        can_manage = _airline_assignment_can_access_booking(
             request.user, booking,
             getattr(getattr(request, 'active_simulation_assignment', None),
                     'session_id', None))
+    front_desk_restricted = (
+        can_manage
+        and 'AIRLINE_FRONT_DESK' in role_keys
+        and not can_access_module(request.user, 'airlines')
+    )
+    if front_desk_restricted:
+        can_manage = _airline_assignment_can_access_booking(
+            request.user, booking,
+            getattr(getattr(request, 'active_simulation_assignment', None),
+                    'session_id', None),
+            allowed_statuses=(
+                Booking.Status.CONFIRMED, Booking.Status.CHECKED_IN,
+                Booking.Status.CHECKED_OUT))
     if booking.passenger_id != request.user.id and not can_manage:
         messages.warning(request, "You cannot view this booking.")
         return redirect('airlines:list')

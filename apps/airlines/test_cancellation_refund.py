@@ -241,6 +241,13 @@ class CancellationRefundTests(TestCase):
             student=reservation_agent, assigned_by=instructor,
             role='AIRLINE_RESERVATION_AGENT', session=session,
             establishment=establishment)
+        front_desk = User.objects.create_user(
+            'airline-front-desk', password='pw',
+            account_type=User.AccountType.STUDENT)
+        front_desk_assignment = SimulationRoleAssignment.objects.create(
+            student=front_desk, assigned_by=instructor,
+            role='AIRLINE_FRONT_DESK', session=session,
+            establishment=establishment)
         passenger_assignment = SimulationRoleAssignment.objects.create(
             student=self.passenger, assigned_by=instructor,
             role='PASSENGER_AIRLINE', session=session)
@@ -336,6 +343,37 @@ class CancellationRefundTests(TestCase):
         detail_page = reservation_client.get(reverse(
             'airlines:booking_detail', args=[pending_booking.pk]))
         self.assertEqual(detail_page.status_code, 200)
+        front_desk_client = Client()
+        front_desk_client.force_login(front_desk)
+        front_desk_session = front_desk_client.session
+        front_desk_session['active_simulation_task_assignment'] = front_desk_assignment.pk
+        front_desk_session.save()
+        before_reservation_confirmation = front_desk_client.get(
+            reverse('airlines:bookings'))
+        self.assertNotIn(
+            pending_booking.pk,
+            [booking.pk for booking in before_reservation_confirmation.context[
+                'bookings'].object_list])
+
+        reservation_confirmed = reservation_client.post(
+            reverse('airlines:booking_detail', args=[pending_booking.pk]),
+            {'action': 'confirm'})
+        self.assertRedirects(
+            reservation_confirmed,
+            reverse('airlines:booking_detail', args=[pending_booking.pk]))
+        pending_booking.refresh_from_db()
+        self.assertEqual(pending_booking.status, Booking.Status.CONFIRMED)
+
+        front_desk_page = front_desk_client.get(reverse('airlines:bookings'))
+        self.assertEqual(front_desk_page.status_code, 200)
+        self.assertIn(
+            pending_booking.pk,
+            [booking.pk for booking in front_desk_page.context['bookings'].object_list])
+        self.assertContains(front_desk_page, pending_booking.booking_reference)
+        self.assertContains(front_desk_page, '11600.00')
+        front_desk_detail = front_desk_client.get(reverse(
+            'airlines:booking_detail', args=[pending_booking.pk]))
+        self.assertEqual(front_desk_detail.status_code, 200)
 
     @override_settings(
         DEBUG=True, SUPABASE_PRIVATE_STORAGE_CONFIGURED=False,
