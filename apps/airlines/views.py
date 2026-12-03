@@ -5849,7 +5849,12 @@ def bookings(request):
     qs = Booking.objects.select_related('passenger', 'flight__airline')
     airline_ids = _assigned_airline_ids_for_management(request)
     if airline_ids is not None:
-        qs = qs.filter(flight__airline_id__in=airline_ids)
+        verified_session_references = _reservation_payment_verified_references(
+            getattr(request, 'active_simulation_assignment', None))
+        qs = qs.filter(
+            Q(flight__airline_id__in=airline_ids)
+            | Q(booking_reference__in=verified_session_references)
+        )
     q = request.GET.get('q', '')
     status = request.GET.get('status', '')
     trip_type = request.GET.get('trip_type', '')
@@ -5908,14 +5913,36 @@ def _assigned_airline_ids(user):
     ).values_list('establishment__entity_id', flat=True)
 
 
-def _reservation_agent_can_access_airline(user, airline):
+def _reservation_payment_verified_references(assignment):
+    if (assignment is None
+            or assignment.role != 'AIRLINE_RESERVATION_AGENT'
+            or assignment.session_id is None):
+        return []
+    from simulation.models import SimulationAssignmentTaskCompletion
+
+    return SimulationAssignmentTaskCompletion.objects.filter(
+        assignment__role='PASSENGER_AIRLINE',
+        assignment__session_id=assignment.session_id,
+        completion_event='PAYMENT_VERIFIED',
+    ).exclude(booking_reference='').values_list('booking_reference', flat=True)
+
+
+def _reservation_agent_can_access_airline(user, booking, session_id=None):
     from establishments.models import establishment_for_instance
 
-    establishment = establishment_for_instance(airline)
-    return bool(
-        establishment
-        and establishment.entity_id in set(_assigned_airline_ids(user))
-    )
+    establishment = establishment_for_instance(booking.flight.airline)
+    if establishment and establishment.entity_id in set(_assigned_airline_ids(user)):
+        return True
+    if not session_id or not getattr(booking, 'booking_reference', ''):
+        return False
+    from simulation.models import SimulationAssignmentTaskCompletion
+
+    return SimulationAssignmentTaskCompletion.objects.filter(
+        assignment__role='PASSENGER_AIRLINE',
+        assignment__session_id=session_id,
+        completion_event='PAYMENT_VERIFIED',
+        booking_reference=booking.booking_reference,
+    ).exists()
 
 
 @xframe_options_sameorigin
@@ -5942,7 +5969,9 @@ def booking_detail(request, booking_id):
     )
     if reservation_agent_restricted:
         can_manage = _reservation_agent_can_access_airline(
-            request.user, booking.flight.airline)
+            request.user, booking,
+            getattr(getattr(request, 'active_simulation_assignment', None),
+                    'session_id', None))
     if booking.passenger_id != request.user.id and not can_manage:
         messages.warning(request, "You cannot view this booking.")
         return redirect('airlines:list')

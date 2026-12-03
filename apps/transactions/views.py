@@ -456,13 +456,24 @@ def _notify_reservation_officers(booking, establishment, assignment, bill):
         'TOUR_RESERVATION_AGENT', 'TRAVEL_AGENCY_RESERVATION_OFFICER',
         'TRAVEL_AGENCY_RESERVATION_AGENT',
     )
-    officers = SimulationRoleAssignment.objects.filter(
-        role__in=reservation_roles,
-        status=SimulationRoleAssignment.AssignmentStatus.ACTIVE,
-        establishment=establishment,
-    ).select_related('student')
-    if assignment is not None:
-        officers = officers.filter(session=assignment.session)
+    if (establishment is not None
+            and establishment.type == establishment.Type.AIRLINE
+            and assignment is not None
+            and assignment.role == 'AIRLINE_BILLING_OFFICER'
+            and assignment.session_id is not None):
+        officers = SimulationRoleAssignment.objects.filter(
+            role='AIRLINE_RESERVATION_AGENT',
+            status=SimulationRoleAssignment.AssignmentStatus.ACTIVE,
+            session_id=assignment.session_id,
+        ).select_related('student')
+    else:
+        officers = SimulationRoleAssignment.objects.filter(
+            role__in=reservation_roles,
+            status=SimulationRoleAssignment.AssignmentStatus.ACTIVE,
+            establishment=establishment,
+        ).select_related('student')
+        if assignment is not None:
+            officers = officers.filter(session=assignment.session)
     notify_many(
         [row.student for row in officers],
         Notification.Type.GENERAL,

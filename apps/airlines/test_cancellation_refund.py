@@ -234,6 +234,13 @@ class CancellationRefundTests(TestCase):
             student=self.officer, assigned_by=instructor,
             role='AIRLINE_BILLING_OFFICER', session=session,
             establishment=establishment)
+        reservation_agent = User.objects.create_user(
+            'airline-reservation-agent', password='pw',
+            account_type=User.AccountType.STUDENT)
+        reservation_assignment = SimulationRoleAssignment.objects.create(
+            student=reservation_agent, assigned_by=instructor,
+            role='AIRLINE_RESERVATION_AGENT', session=session,
+            establishment=establishment)
         passenger_assignment = SimulationRoleAssignment.objects.create(
             student=self.passenger, assigned_by=instructor,
             role='PASSENGER_AIRLINE', session=session)
@@ -242,13 +249,14 @@ class CancellationRefundTests(TestCase):
         self.passenger.last_name = 'Udaundo'
         self.passenger.save(update_fields=['first_name', 'last_name'])
         other_airline = Airline.objects.create(name='PAL Express')
+        establishment_for_instance(other_airline, create=True)
         other_flight = Flight.objects.create(
             airline=other_airline, origin='Manila', destination='Cebu',
             departure_time=self.flight.departure_time,
             arrival_time=self.flight.arrival_time)
         pending_booking = Booking.objects.create(
             passenger=self.passenger, flight=other_flight,
-            status=Booking.Status.PENDING, total_bill=Decimal('1500.00'))
+            status=Booking.Status.PENDING, total_bill=Decimal('11600.00'))
         SimulationAssignmentTaskCompletion.objects.create(
             assignment=passenger_assignment,
             task_key='passenger_airline.book_flight',
@@ -257,8 +265,8 @@ class CancellationRefundTests(TestCase):
             booking_reference=pending_booking.booking_reference)
         pending_bill = Bill.objects.create(
             service='flight', customer=self.passenger,
-            total_amount=Decimal('1500.00'), amount_paid=Decimal('0.00'),
-            balance_due=Decimal('1500.00'), status=Bill.Status.UNPAID)
+            total_amount=Decimal('11600.00'), amount_paid=Decimal('0.00'),
+            balance_due=Decimal('11600.00'), status=Bill.Status.UNPAID)
         pending_bill.link_to_booking(pending_booking)
         pending_bill.save()
 
@@ -269,7 +277,7 @@ class CancellationRefundTests(TestCase):
         passenger_session.save()
         submitted = passenger_client.post(
             reverse('transactions:bill_detail', args=[pending_bill.pk]),
-            {'action': 'pay', 'amount': '1500.00', 'payment_method': 'GCASH'})
+            {'action': 'pay', 'amount': '11600.00', 'payment_method': 'GCASH'})
         self.assertEqual(submitted.status_code, 302)
         pending_payment = Payment.objects.get(bill=pending_bill)
         self.assertEqual(pending_payment.status, Payment.Status.PENDING)
@@ -295,6 +303,39 @@ class CancellationRefundTests(TestCase):
         self.assertContains(page, 'Pending')
         self.assertContains(page, 'Confirm Payment')
         self.assertNotContains(page, 'Approve refund')
+
+        confirmed = self.client.post(
+            reverse('transactions:payment_review'),
+            {'payment_id': pending_payment.pk, 'action': 'confirm_payment'})
+        self.assertRedirects(confirmed, reverse('transactions:payment_review'))
+        pending_bill.refresh_from_db()
+        self.assertIsNotNone(pending_bill.verified_at)
+        self.assertTrue(Notification.objects.filter(
+            recipient=reservation_agent,
+            message__contains=pending_booking.booking_reference,
+            related_object_id=pending_booking.pk,
+        ).exists())
+
+        reservation_client = Client()
+        reservation_client.force_login(reservation_agent)
+        reservation_session = reservation_client.session
+        reservation_session['active_simulation_task_assignment'] = reservation_assignment.pk
+        reservation_session.save()
+        self.assertTrue(SimulationAssignmentTaskCompletion.objects.filter(
+            assignment=passenger_assignment,
+            completion_event='PAYMENT_VERIFIED',
+            booking_reference=pending_booking.booking_reference,
+        ).exists())
+        reservation_page = reservation_client.get(reverse('airlines:bookings'))
+        self.assertEqual(reservation_page.status_code, 200)
+        self.assertIn(
+            pending_booking.pk,
+            [booking.pk for booking in reservation_page.context['bookings'].object_list])
+        self.assertContains(reservation_page, pending_booking.booking_reference)
+        self.assertContains(reservation_page, '11600.00')
+        detail_page = reservation_client.get(reverse(
+            'airlines:booking_detail', args=[pending_booking.pk]))
+        self.assertEqual(detail_page.status_code, 200)
 
     @override_settings(
         DEBUG=True, SUPABASE_PRIVATE_STORAGE_CONFIGURED=False,
