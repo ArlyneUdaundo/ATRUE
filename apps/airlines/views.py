@@ -5977,6 +5977,8 @@ def booking_detail(request, booking_id):
 
     booking = get_object_or_404(Booking.objects.select_related('passenger', 'flight__airline'), pk=booking_id)
     role_keys = effective_role_keys(request.user)
+    active_assignment = getattr(request, 'active_simulation_assignment', None)
+    active_role = active_assignment.role if active_assignment else None
     can_manage = bool(can_manage_booking(request.user, 'airlines'))
     reservation_agent_restricted = (
         can_manage
@@ -5991,7 +5993,8 @@ def booking_detail(request, booking_id):
     front_desk_restricted = (
         can_manage
         and 'AIRLINE_FRONT_DESK' in role_keys
-        and not can_access_module(request.user, 'airlines')
+        and (active_role == 'AIRLINE_FRONT_DESK'
+             or not can_access_module(request.user, 'airlines'))
     )
     if front_desk_restricted:
         can_manage = _airline_assignment_can_access_booking(
@@ -6019,16 +6022,20 @@ def booking_detail(request, booking_id):
         booking.status in CANCELABLE_STATUSES
         and (can_manage or booking.passenger_id == request.user.id)
         and not (reservation_agent_restricted and can_manage)
+        and not (front_desk_restricted and can_manage)
         and pending_cancellation is None
     )
     ticketing_restricted = (
         can_manage
         and bool(role_keys & AIRLINE_TICKETING_ROLE_KEYS)
-        and not can_access_module(request.user, 'airlines')
+        and (active_role in {'AIRLINE_FRONT_DESK', 'AIRLINE_TICKETING_OFFICER'}
+             or not can_access_module(request.user, 'airlines'))
     )
     # Passenger check-in and travel completion belong only to Airline Front Desk.
     can_mark_travelled = (
-        can_manage
+        can_manage and active_role == 'AIRLINE_FRONT_DESK'
+        if active_role == 'AIRLINE_FRONT_DESK'
+        else can_manage
         and 'AIRLINE_FRONT_DESK' in role_keys
         and not can_access_module(request.user, 'airlines')
     )
@@ -6080,7 +6087,7 @@ def booking_detail(request, booking_id):
         if ticketing_restricted:
             allowed_actions = {'modify', 'cancel'}
             if can_mark_travelled:
-                allowed_actions.add('checkout')
+                allowed_actions.update({'checkin', 'checkout'})
             if action not in allowed_actions:
                 raise PermissionDenied(
                     'Airline Ticketing Officers may only process ticket changes, cancellations, and Front Desk travel completion.')

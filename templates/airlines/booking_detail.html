@@ -247,7 +247,7 @@
 {% endif %}
 
 {% if can_manage %}
-    {% if not reservation_agent_restricted %}
+    {% if not reservation_agent_restricted and not ticketing_restricted %}
     {% if booking.status == 'PENDING' or booking.status == 'CONFIRMED' or booking.status == 'MODIFIED' %}
     <form method="post" class="card card-pad" style="margin-top:16px" data-submit-loading>
         {% csrf_token %}

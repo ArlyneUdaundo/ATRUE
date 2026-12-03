@@ -374,6 +374,17 @@ class CancellationRefundTests(TestCase):
         front_desk_detail = front_desk_client.get(reverse(
             'airlines:booking_detail', args=[pending_booking.pk]))
         self.assertEqual(front_desk_detail.status_code, 200)
+        self.assertTrue(front_desk_detail.context['can_mark_travelled'])
+        self.assertContains(front_desk_detail, 'Check-In Passenger')
+        self.assertNotContains(front_desk_detail, 'Request Cancellation &amp; Refund')
+        self.assertNotContains(front_desk_detail, 'Modify Booking')
+        checkin = front_desk_client.post(
+            reverse('airlines:booking_detail', args=[pending_booking.pk]),
+            {'action': 'checkin'})
+        self.assertRedirects(
+            checkin, reverse('airlines:booking_detail', args=[pending_booking.pk]))
+        pending_booking.refresh_from_db()
+        self.assertEqual(pending_booking.status, Booking.Status.CHECKED_IN)
 
     @override_settings(
         DEBUG=True, SUPABASE_PRIVATE_STORAGE_CONFIGURED=False,
