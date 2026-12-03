@@ -365,7 +365,6 @@ class CancellationRefundTests(TestCase):
         self.assertEqual(pending_booking.status, Booking.Status.CONFIRMED)
         SimulationAssignmentTaskCompletion.objects.filter(
             assignment=passenger_assignment,
-            completion_event='PAYMENT_VERIFIED',
             booking_reference=pending_booking.booking_reference,
         ).delete()
         pending_booking.confirmed_by = None

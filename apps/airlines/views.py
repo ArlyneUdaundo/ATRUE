@@ -23,7 +23,7 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.paginator import Paginator
 from django.core.validators import validate_email
 from django.db import transaction
-from django.db.models import Case, Count, ExpressionWrapper, F, IntegerField, OuterRef, Q, Subquery, Value, When
+from django.db.models import Case, Count, Exists, ExpressionWrapper, F, IntegerField, OuterRef, Q, Subquery, Value, When
 from django.db.models.functions import Coalesce
 from django.http import HttpResponseBadRequest, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -5967,9 +5967,6 @@ def _session_front_desk_booking_references(assignment, payment_references=()):
                     SimulationRoleAssignment.AssignmentStatus.DONE),
         session_id=assignment.session_id,
     ).values_list('student_id', flat=True)
-    if not reservation_officer_ids.exists():
-        return payment_references
-
     booking_type = ContentType.objects.get_for_model(Booking)
     fully_verified_bill_ids = Bill.objects.filter(
         content_type=booking_type,
@@ -5982,14 +5979,34 @@ def _session_front_desk_booking_references(assignment, payment_references=()):
         assignment__session_id=assignment.session_id,
         completion_event='CUSTOMER_BOOKING_SUBMITTED',
     ).exclude(booking_reference='').values_list('booking_reference', flat=True)
+    passenger_assignments = SimulationRoleAssignment.objects.filter(
+        student_id=OuterRef('passenger_id'),
+        role='PASSENGER_AIRLINE',
+        status__in=(SimulationRoleAssignment.AssignmentStatus.ACTIVE,
+                    SimulationRoleAssignment.AssignmentStatus.DONE),
+        session_id=assignment.session_id,
+        assigned_at__lte=OuterRef('created_at'),
+    )
+    session_passenger_booking_ids = Booking.objects.filter(
+        pk__in=fully_verified_bill_ids,
+        status__in=(Booking.Status.CONFIRMED, Booking.Status.CHECKED_IN,
+                    Booking.Status.CHECKED_OUT),
+    ).annotate(
+        passenger_has_session_assignment=Exists(passenger_assignments),
+    ).filter(passenger_has_session_assignment=True).values('pk')
+    session_passenger_bookings = Booking.objects.filter(
+        pk__in=session_passenger_booking_ids,
+    ).exclude(booking_reference='').values_list('booking_reference', flat=True)
     confirmed_references = Booking.objects.filter(
         Q(confirmed_by_id__in=reservation_officer_ids)
-        | Q(booking_reference__in=passenger_selected_references),
+        | Q(booking_reference__in=passenger_selected_references)
+        | Q(pk__in=session_passenger_booking_ids),
         pk__in=fully_verified_bill_ids,
         status__in=(Booking.Status.CONFIRMED, Booking.Status.CHECKED_IN,
                     Booking.Status.CHECKED_OUT),
     ).exclude(booking_reference='').values_list('booking_reference', flat=True)
-    return set(payment_references).union(confirmed_references)
+    return set(payment_references).union(
+        confirmed_references, session_passenger_bookings)
 
 
 def _airline_assignment_can_access_booking(
