@@ -5867,6 +5867,8 @@ def bookings(request):
                     'AIRLINE_FRONT_DESK', 'AIRLINE_TICKETING_OFFICER'}):
             verified_session_references = _session_front_desk_booking_references(
                 active_assignment, verified_session_references)
+            verified_session_references = set(verified_session_references).union(
+                _front_desk_billing_verified_booking_references(active_assignment))
             session_bookings = Q(booking_reference__in=verified_session_references)
             session_bookings &= Q(status__in=(
                 Booking.Status.CONFIRMED, Booking.Status.CHECKED_IN,
@@ -6018,6 +6020,36 @@ def _session_front_desk_booking_references(assignment, payment_references=()):
         confirmed_references, session_passenger_bookings)
 
 
+def _front_desk_billing_verified_booking_references(assignment):
+    """Return paid airline bookings verified by this establishment's Billing Officer."""
+    if assignment is None or assignment.establishment_id is None:
+        return []
+    from django.contrib.contenttypes.models import ContentType
+    from simulation.models import SimulationRoleAssignment
+    from transactions.models import Bill
+
+    billing_officer_ids = SimulationRoleAssignment.objects.filter(
+        role='AIRLINE_BILLING_OFFICER',
+        status__in=(SimulationRoleAssignment.AssignmentStatus.ACTIVE,
+                    SimulationRoleAssignment.AssignmentStatus.DONE),
+        establishment_id=assignment.establishment_id,
+    ).values_list('student_id', flat=True)
+    if not billing_officer_ids.exists():
+        return []
+    booking_type = ContentType.objects.get_for_model(Booking)
+    fully_verified_bill_ids = Bill.objects.filter(
+        content_type=booking_type,
+        status=Bill.Status.FULLY_PAID,
+        verified_at__isnull=False,
+        verified_by_id__in=billing_officer_ids,
+    ).values_list('object_id', flat=True)
+    return Booking.objects.filter(
+        pk__in=fully_verified_bill_ids,
+        status__in=(Booking.Status.CONFIRMED, Booking.Status.CHECKED_IN,
+                    Booking.Status.CHECKED_OUT),
+    ).exclude(booking_reference='').values_list('booking_reference', flat=True)
+
+
 def _airline_assignment_can_access_booking(
         user, booking, session_id=None, *, allowed_statuses=None,
         front_desk_assignment=None):
@@ -6039,9 +6071,12 @@ def _airline_assignment_can_access_booking(
     ).exists():
         return True
     if front_desk_assignment is not None:
-        return booking.booking_reference in _session_front_desk_booking_references(
+        allowed_references = set(_session_front_desk_booking_references(
             front_desk_assignment,
-            _session_payment_verified_references(front_desk_assignment))
+            _session_payment_verified_references(front_desk_assignment)))
+        allowed_references.update(
+            _front_desk_billing_verified_booking_references(front_desk_assignment))
+        return booking.booking_reference in allowed_references
     return False
 
 

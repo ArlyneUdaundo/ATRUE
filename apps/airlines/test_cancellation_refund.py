@@ -255,15 +255,18 @@ class CancellationRefundTests(TestCase):
             student=legacy_front_desk, assigned_by=instructor,
             role='AIRLINE_TICKETING_OFFICER',
             activity_name=session.name, establishment=establishment)
+        separate_instructor = User.objects.create_user(
+            'airline-separate-instructor', password='pw',
+            account_type=User.AccountType.INSTRUCTOR)
         separate_session = SimulationSession.objects.create(
-            name=session.name, instructor=instructor,
+            name='Separate Front Desk Activity', instructor=separate_instructor,
             status=SimulationSession.Status.ACTIVE,
             session_date=date.today(), start_time=time.min, end_time=time.max)
         separate_session_front_desk = User.objects.create_user(
             'airline-front-desk-separate-session', password='pw',
             account_type=User.AccountType.STUDENT)
         separate_session_assignment = SimulationRoleAssignment.objects.create(
-            student=separate_session_front_desk, assigned_by=instructor,
+            student=separate_session_front_desk, assigned_by=separate_instructor,
             role='AIRLINE_FRONT_DESK', session=separate_session,
             establishment=establishment)
         passenger_assignment = SimulationRoleAssignment.objects.create(
@@ -432,6 +435,9 @@ class CancellationRefundTests(TestCase):
         self.assertIn(
             pending_booking.pk,
             [booking.pk for booking in separate_session_list.context['bookings'].object_list])
+        separate_session_detail = separate_session_client.get(reverse(
+            'airlines:booking_detail', args=[pending_booking.pk]))
+        self.assertEqual(separate_session_detail.status_code, 200)
 
     @override_settings(
         DEBUG=True, SUPABASE_PRIVATE_STORAGE_CONFIGURED=False,
