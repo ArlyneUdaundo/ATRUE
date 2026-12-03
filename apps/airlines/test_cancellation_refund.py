@@ -255,6 +255,17 @@ class CancellationRefundTests(TestCase):
             student=legacy_front_desk, assigned_by=instructor,
             role='AIRLINE_TICKETING_OFFICER',
             activity_name=session.name, establishment=establishment)
+        separate_session = SimulationSession.objects.create(
+            name=session.name, instructor=instructor,
+            status=SimulationSession.Status.ACTIVE,
+            session_date=date.today(), start_time=time.min, end_time=time.max)
+        separate_session_front_desk = User.objects.create_user(
+            'airline-front-desk-separate-session', password='pw',
+            account_type=User.AccountType.STUDENT)
+        separate_session_assignment = SimulationRoleAssignment.objects.create(
+            student=separate_session_front_desk, assigned_by=instructor,
+            role='AIRLINE_FRONT_DESK', session=separate_session,
+            establishment=establishment)
         passenger_assignment = SimulationRoleAssignment.objects.create(
             student=self.passenger, assigned_by=instructor,
             role='PASSENGER_AIRLINE', session=session)
@@ -410,6 +421,17 @@ class CancellationRefundTests(TestCase):
         self.assertIn(
             pending_booking.pk,
             [booking.pk for booking in legacy_list.context['bookings'].object_list])
+
+        separate_session_client = Client()
+        separate_session_client.force_login(separate_session_front_desk)
+        separate_session_cookie = separate_session_client.session
+        separate_session_cookie['active_simulation_task_assignment'] = separate_session_assignment.pk
+        separate_session_cookie.save()
+        separate_session_list = separate_session_client.get(reverse('airlines:bookings'))
+        self.assertEqual(separate_session_list.status_code, 200)
+        self.assertIn(
+            pending_booking.pk,
+            [booking.pk for booking in separate_session_list.context['bookings'].object_list])
 
     @override_settings(
         DEBUG=True, SUPABASE_PRIVATE_STORAGE_CONFIGURED=False,

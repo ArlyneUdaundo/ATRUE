@@ -5942,25 +5942,24 @@ def _session_payment_verified_references(assignment):
             or assignment.role not in {
                 'AIRLINE_RESERVATION_AGENT', 'AIRLINE_FRONT_DESK',
                 'AIRLINE_TICKETING_OFFICER',
-            }
-            or assignment.session_id is None):
+            }):
         return []
     from simulation.models import SimulationAssignmentTaskCompletion
 
     return SimulationAssignmentTaskCompletion.objects.filter(
+        _airline_assignment_scope(assignment, prefix='assignment__'),
         assignment__role='PASSENGER_AIRLINE',
-        **_airline_assignment_scope(assignment, prefix='assignment__'),
         completion_event='PAYMENT_VERIFIED',
     ).exclude(booking_reference='').values_list('booking_reference', flat=True)
 
 
 def _airline_assignment_scope(assignment, *, prefix=''):
-    if assignment.session_id is not None:
-        return {f'{prefix}session_id': assignment.session_id}
-    scope = {f'{prefix}activity_name': assignment.activity_name}
+    activity_scope = Q(**{f'{prefix}activity_name': assignment.activity_name})
     if assignment.assigned_by_id:
-        scope[f'{prefix}assigned_by_id'] = assignment.assigned_by_id
-    return scope
+        activity_scope &= Q(**{f'{prefix}assigned_by_id': assignment.assigned_by_id})
+    if assignment.session_id is not None:
+        return Q(**{f'{prefix}session_id': assignment.session_id}) | activity_scope
+    return activity_scope
 
 
 def _session_front_desk_booking_references(assignment, payment_references=()):
@@ -5972,10 +5971,10 @@ def _session_front_desk_booking_references(assignment, payment_references=()):
     from transactions.models import Bill
 
     reservation_officer_ids = SimulationRoleAssignment.objects.filter(
+        _airline_assignment_scope(assignment),
         role='AIRLINE_RESERVATION_AGENT',
         status__in=(SimulationRoleAssignment.AssignmentStatus.ACTIVE,
                     SimulationRoleAssignment.AssignmentStatus.DONE),
-        **_airline_assignment_scope(assignment),
     ).values_list('student_id', flat=True)
     booking_type = ContentType.objects.get_for_model(Booking)
     fully_verified_bill_ids = Bill.objects.filter(
@@ -5985,17 +5984,17 @@ def _session_front_desk_booking_references(assignment, payment_references=()):
     ).values_list('object_id', flat=True)
     from simulation.models import SimulationAssignmentTaskCompletion
     passenger_selected_references = SimulationAssignmentTaskCompletion.objects.filter(
+        _airline_assignment_scope(assignment, prefix='assignment__'),
         assignment__role='PASSENGER_AIRLINE',
-        **_airline_assignment_scope(assignment, prefix='assignment__'),
         completion_event='CUSTOMER_BOOKING_SUBMITTED',
     ).exclude(booking_reference='').values_list('booking_reference', flat=True)
     passenger_assignments = SimulationRoleAssignment.objects.filter(
+        _airline_assignment_scope(assignment),
         student_id=OuterRef('passenger_id'),
         role='PASSENGER_AIRLINE',
         status__in=(SimulationRoleAssignment.AssignmentStatus.ACTIVE,
                     SimulationRoleAssignment.AssignmentStatus.DONE),
         assigned_at__lte=OuterRef('created_at'),
-        **_airline_assignment_scope(assignment),
     )
     session_passenger_booking_ids = Booking.objects.filter(
         pk__in=fully_verified_bill_ids,
