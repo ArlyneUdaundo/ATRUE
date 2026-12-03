@@ -87,10 +87,16 @@ def payment_review(request):
             assignment = eligible_assignments.filter(
                 establishment_id=establishment_ids[0]).first()
     is_admin = request.user.is_staff or request.user.is_superuser
+    is_airline_billing_officer = bool(
+        assignment and assignment.role == 'AIRLINE_BILLING_OFFICER')
     if not is_admin and (assignment is None or assignment.establishment_id is None):
         raise PermissionDenied(
             'Open payment review from the assigned establishment task. Each Billing Officer assignment covers one establishment.')
 
+    if (request.method == 'POST' and request.POST.get('cancellation_id')
+            and is_airline_billing_officer and not is_admin):
+        messages.error(request, 'Airline Billing Officers can confirm submitted payments only.')
+        return redirect('transactions:payment_review')
     if request.method == 'POST' and request.POST.get('cancellation_id'):
         return _process_refund_request(request, assignment, is_admin)
 
@@ -98,6 +104,8 @@ def payment_review(request):
     requested = Cancellation.objects.filter(
         status=Cancellation.Status.REQUESTED,
     ).select_related('content_type', 'requested_by').order_by('requested_at')
+    if is_airline_billing_officer and not is_admin:
+        requested = requested.none()
     for cancellation in requested:
         booking = cancellation.booking
         if booking is None:

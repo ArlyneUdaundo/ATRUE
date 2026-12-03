@@ -181,7 +181,7 @@ class CancellationRefundTests(TestCase):
 
         self.assertEqual(caught.exception.code, 'request_reviewed')
 
-    def test_billing_officer_approves_from_the_payment_review_page(self):
+    def test_airline_billing_officer_only_confirms_payments(self):
         instructor = User.objects.create_user(
             'airline-instructor', password='pw',
             account_type=User.AccountType.INSTRUCTOR)
@@ -203,7 +203,9 @@ class CancellationRefundTests(TestCase):
         client_session.save()
 
         page = self.client.get(reverse('transactions:payment_review'))
-        self.assertContains(page, 'Refund request')
+        self.assertNotContains(page, 'Refund request')
+        self.assertNotContains(page, 'Approve refund')
+        self.assertNotContains(page, 'Reject request')
 
         response = self.client.post(
             reverse('transactions:payment_review'),
@@ -214,10 +216,10 @@ class CancellationRefundTests(TestCase):
         self.booking.refresh_from_db()
         self.payment.refresh_from_db()
         cancellation.refresh_from_db()
-        self.assertEqual(self.booking.status, Booking.Status.CANCELLED)
-        self.assertEqual(self.payment.status, Payment.Status.REFUNDED)
-        self.assertEqual(cancellation.status, Cancellation.Status.APPROVED)
-        self.assertEqual(cancellation.processed_by, self.officer)
+        self.assertEqual(self.booking.status, Booking.Status.CONFIRMED)
+        self.assertEqual(self.payment.status, Payment.Status.PAID)
+        self.assertEqual(cancellation.status, Cancellation.Status.REQUESTED)
+        self.assertIsNone(cancellation.processed_by)
 
     def test_airline_billing_task_shows_submitted_passenger_payment(self):
         instructor = User.objects.create_user(
