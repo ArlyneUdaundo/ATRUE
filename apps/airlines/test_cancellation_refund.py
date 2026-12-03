@@ -188,8 +188,7 @@ class CancellationRefundTests(TestCase):
         session = SimulationSession.objects.create(
             name='Airline Simulation', instructor=instructor,
             status=SimulationSession.Status.ACTIVE,
-            start_date=date.today() - timedelta(days=1),
-            end_date=date.today() + timedelta(days=1))
+            session_date=date.today(), start_time=time.min, end_time=time.max)
         establishment = establishment_for_instance(self.airline, create=True)
         assignment = SimulationRoleAssignment.objects.create(
             student=self.officer, assigned_by=instructor,
@@ -292,6 +291,8 @@ class CancellationRefundTests(TestCase):
         self.assertContains(page, 'PAL Express')
         self.assertContains(page, pending_booking.booking_reference)
         self.assertContains(page, 'Pending')
+        self.assertContains(page, 'Confirm Payment')
+        self.assertNotContains(page, 'Approve refund')
 
     @override_settings(
         DEBUG=True, SUPABASE_PRIVATE_STORAGE_CONFIGURED=False,

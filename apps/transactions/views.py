@@ -108,8 +108,8 @@ def payment_review(request):
         except Exception:
             continue
         if (not is_admin and assignment is not None
-                and not _billing_assignment_can_review_booking(
-                    assignment, booking, establishment)):
+                and (establishment is None
+                     or establishment.pk != assignment.establishment_id)):
             continue
         if cancellation.content_type.app_label == 'airlines':
             from airlines.services import cancellation_quote
@@ -385,8 +385,8 @@ def _process_refund_request(request, assignment, is_admin):
     except Exception:
         establishment = None
     if (not is_admin and assignment is not None
-            and not _billing_assignment_can_review_booking(
-                assignment, booking, establishment)):
+            and (establishment is None
+                 or establishment.pk != assignment.establishment_id)):
         raise PermissionDenied(
             'This cancellation request is outside your assigned establishment.')
 
@@ -785,6 +785,7 @@ def bill_detail(request, bill_id):
                             f'Payment for flight booking {booking.booking_reference} '
                             'is waiting for your verification.',
                             title='Flight payment awaiting verification',
+                            session_wide=True,
                         )
         elif action == 'refund':
             payment = get_object_or_404(

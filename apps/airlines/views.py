@@ -4961,6 +4961,7 @@ def _complete_database_passenger_payment(request, ticket, method, method_label):
                     f'Payment for flight booking {booking.booking_reference} is '
                     'waiting for your verification.',
                     title='Flight payment awaiting verification',
+                    session_wide=True,
                 )
         except ValueError as exc:
             messages.error(request, str(exc))
