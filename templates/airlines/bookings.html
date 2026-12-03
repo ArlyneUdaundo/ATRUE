@@ -65,7 +65,7 @@
                 {% for b in bookings %}<tr>
                     <td class="mono booking-ref">{{ b.booking_reference }}</td><td class="booking-passenger">{{ b.primary_guest_name|default:b.passenger.get_full_name }}</td><td class="booking-flight">{{ b.flight.flight_number }}</td><td class="booking-route">{{ b.flight.origin }} <i class="fas fa-arrow-right" aria-hidden="true"></i> {{ b.flight.destination }}</td>
                     <td><span class="badge {% if b.trip_type == 'ROUND_TRIP' %}badge-blue{% else %}badge-gray{% endif %}">{{ b.get_trip_type_display }}</span>{% if b.return_date %}<div class="meta" style="font-size:11px">Return: {{ b.return_date|date:"M d, Y" }}</div>{% endif %}</td>
-                    <td>{{ b.flight.departure_time|date:"M d, Y · H:i" }}</td><td>{{ b.passengers_count }}</td><td>₱ {{ b.total_bill }}</td>
+                    <td>{{ b.flight.departure_time|date:"M d, Y · H:i" }}</td><td>{{ b.passengers_count }}</td><td>₱ {{ b.display_total_bill|floatformat:2 }}</td>
                     <td><span class="badge {% if b.status == 'CONFIRMED' %}badge-green{% elif b.status == 'CANCELLED' or b.status == 'DECLINED' %}badge-gray{% elif b.status == 'CHECKED_IN' %}badge-blue{% elif b.status == 'CHECKED_OUT' %}badge-green{% else %}badge-yellow{% endif %}">{{ b.get_status_display }}</span></td>
                     <td><a href="{% url 'airlines:booking_detail' b.id %}" class="btn btn-ghost btn-sm booking-view">View</a></td>
                 </tr>{% empty %}<tr><td colspan="10"><div class="empty"><i class="fas fa-ticket-alt"></i><h3>No bookings found</h3><p>Try adjusting your search or filters.</p></div></td></tr>{% endfor %}

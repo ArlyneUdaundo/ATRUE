@@ -263,7 +263,7 @@ class CancellationRefundTests(TestCase):
             arrival_time=self.flight.arrival_time)
         pending_booking = Booking.objects.create(
             passenger=self.passenger, flight=other_flight,
-            status=Booking.Status.PENDING, total_bill=Decimal('11600.00'))
+            status=Booking.Status.PENDING, total_bill=Decimal('0.00'))
         SimulationAssignmentTaskCompletion.objects.create(
             assignment=passenger_assignment,
             task_key='passenger_airline.book_flight',
@@ -363,6 +363,11 @@ class CancellationRefundTests(TestCase):
             reverse('airlines:booking_detail', args=[pending_booking.pk]))
         pending_booking.refresh_from_db()
         self.assertEqual(pending_booking.status, Booking.Status.CONFIRMED)
+        SimulationAssignmentTaskCompletion.objects.filter(
+            assignment=passenger_assignment,
+            completion_event='PAYMENT_VERIFIED',
+            booking_reference=pending_booking.booking_reference,
+        ).delete()
 
         front_desk_page = front_desk_client.get(reverse('airlines:bookings'))
         self.assertEqual(front_desk_page.status_code, 200)
@@ -374,6 +379,7 @@ class CancellationRefundTests(TestCase):
         front_desk_detail = front_desk_client.get(reverse(
             'airlines:booking_detail', args=[pending_booking.pk]))
         self.assertEqual(front_desk_detail.status_code, 200)
+        self.assertContains(front_desk_detail, '11600.00')
         self.assertTrue(front_desk_detail.context['can_mark_travelled'])
         self.assertContains(front_desk_detail, 'Check-In Passenger')
         self.assertNotContains(front_desk_detail, 'Request Cancellation &amp; Refund')
