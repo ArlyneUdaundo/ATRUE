@@ -1952,6 +1952,15 @@ def _record_guest_booking_progress(request, booking):
             request.user, 'TOUR_GUEST_INFO_COMPLETED',
             task_assignment_id=task_assignment_id,
         )
+    elif booking._meta.app_label == 'transportation':
+        record_actor_task_event(
+            request.user, 'TRANSPORT_VEHICLE_SELECTED',
+            task_assignment_id=task_assignment_id,
+        )
+        record_actor_task_event(
+            request.user, 'TRANSPORT_GUEST_INFO_COMPLETED',
+            task_assignment_id=task_assignment_id,
+        )
 
     return complete_guest_booking(
         request.user,

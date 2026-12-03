@@ -656,6 +656,8 @@ _GUEST_OPERATIONS = {
         {'list', 'agency_vehicles', 'flow_select', 'book', 'booking_detail', 'ticket'},
         'fa-bus',
         tasks=(
+            ('Select a land transportation', 'transportation:list', 'fa-bus'),
+            ('Complete guest information', 'transportation:list', 'fa-user-pen'),
             ('Submit booking request', 'transportation:list', 'fa-paper-plane'),
             ('Payment verification by Billing Officer',
              'transactions:booking_list', 'fa-file-invoice-dollar'),
@@ -862,6 +864,15 @@ TOUR_GUEST_TASK_RULES = {
         'Enter the required traveler details.'),
 }
 
+PASSENGER_TRANSPORT_TASK_RULES = {
+    'Select a land transportation': (
+        'passenger_transport.select_transportation', ['TRANSPORT_VEHICLE_SELECTED'],
+        'Choose an available land transportation vehicle.'),
+    'Complete guest information': (
+        'passenger_transport.guest_information', ['TRANSPORT_GUEST_INFO_COMPLETED'],
+        'Enter the required passenger and trip details.'),
+}
+
 #: The verified events every non-hotel guest workflow can prove. The key suffix
 #: is namespaced by the role code so two guest roles in one class never share a
 #: completion row.
@@ -1053,6 +1064,8 @@ def assignment_tasks_for(assignment):
             item['key'], item['completion_events'], item['description'] = ACTIVITY_GUEST_TASK_RULES[item['label']]
         elif role_code == 'TOUR_GUEST' and item['label'] in TOUR_GUEST_TASK_RULES:
             item['key'], item['completion_events'], item['description'] = TOUR_GUEST_TASK_RULES[item['label']]
+        elif role_code == 'PASSENGER_TRANSPORT' and item['label'] in PASSENGER_TRANSPORT_TASK_RULES:
+            item['key'], item['completion_events'], item['description'] = PASSENGER_TRANSPORT_TASK_RULES[item['label']]
         elif role_code == 'PASSENGER_AIRLINE' and item['label'] == 'Select Flight':
             item['key'] = 'passenger_airline.book_flight'
             item['completion_events'] = ['CUSTOMER_BOOKING_SUBMITTED']
