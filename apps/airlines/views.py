@@ -5976,11 +5976,18 @@ def _session_front_desk_booking_references(assignment, payment_references=()):
         status=Bill.Status.FULLY_PAID,
         verified_at__isnull=False,
     ).values_list('object_id', flat=True)
+    from simulation.models import SimulationAssignmentTaskCompletion
+    passenger_selected_references = SimulationAssignmentTaskCompletion.objects.filter(
+        assignment__role='PASSENGER_AIRLINE',
+        assignment__session_id=assignment.session_id,
+        completion_event='CUSTOMER_BOOKING_SUBMITTED',
+    ).exclude(booking_reference='').values_list('booking_reference', flat=True)
     confirmed_references = Booking.objects.filter(
+        Q(confirmed_by_id__in=reservation_officer_ids)
+        | Q(booking_reference__in=passenger_selected_references),
         pk__in=fully_verified_bill_ids,
         status__in=(Booking.Status.CONFIRMED, Booking.Status.CHECKED_IN,
                     Booking.Status.CHECKED_OUT),
-        confirmed_by_id__in=reservation_officer_ids,
     ).exclude(booking_reference='').values_list('booking_reference', flat=True)
     return set(payment_references).union(confirmed_references)
 

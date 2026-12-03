@@ -368,6 +368,8 @@ class CancellationRefundTests(TestCase):
             completion_event='PAYMENT_VERIFIED',
             booking_reference=pending_booking.booking_reference,
         ).delete()
+        pending_booking.confirmed_by = None
+        pending_booking.save(update_fields=['confirmed_by'])
 
         front_desk_page = front_desk_client.get(reverse('airlines:bookings'))
         self.assertEqual(front_desk_page.status_code, 200)
