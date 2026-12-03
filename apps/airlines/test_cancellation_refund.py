@@ -4,14 +4,18 @@ import tempfile
 
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import TestCase, override_settings
+from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
 from airlines import services
 from airlines.models import Airline, Booking, Flight, FlightItinerary
 from establishments.models import establishment_for_instance
-from simulation.models import SimulationRoleAssignment, SimulationSession
+from notifications.models import Notification
+from simulation.models import (
+    SimulationAssignmentTaskCompletion, SimulationRoleAssignment,
+    SimulationSession,
+)
 from simulation.task_routing import task_operation_for
 from transactions.models import Bill, Cancellation, Payment
 
@@ -229,25 +233,50 @@ class CancellationRefundTests(TestCase):
             student=self.officer, assigned_by=instructor,
             role='AIRLINE_BILLING_OFFICER', session=session,
             establishment=establishment)
+        passenger_assignment = SimulationRoleAssignment.objects.create(
+            student=self.passenger, assigned_by=instructor,
+            role='PASSENGER_AIRLINE', session=session)
 
         self.passenger.first_name = 'Arlyne'
         self.passenger.last_name = 'Udaundo'
         self.passenger.save(update_fields=['first_name', 'last_name'])
+        other_airline = Airline.objects.create(name='PAL Express')
+        other_flight = Flight.objects.create(
+            airline=other_airline, origin='Manila', destination='Cebu',
+            departure_time=self.flight.departure_time,
+            arrival_time=self.flight.arrival_time)
         pending_booking = Booking.objects.create(
-            passenger=self.passenger, flight=self.flight,
+            passenger=self.passenger, flight=other_flight,
             status=Booking.Status.PENDING, total_bill=Decimal('1500.00'))
+        SimulationAssignmentTaskCompletion.objects.create(
+            assignment=passenger_assignment,
+            task_key='passenger_airline.book_flight',
+            task_label='Book a flight',
+            completion_event='CUSTOMER_BOOKING_SUBMITTED',
+            booking_reference=pending_booking.booking_reference)
         pending_bill = Bill.objects.create(
             service='flight', customer=self.passenger,
             total_amount=Decimal('1500.00'), amount_paid=Decimal('0.00'),
             balance_due=Decimal('1500.00'), status=Bill.Status.UNPAID)
         pending_bill.link_to_booking(pending_booking)
         pending_bill.save()
-        pending_payment = Payment.objects.create(
-            bill=pending_bill, customer=self.passenger,
-            amount=Decimal('1500.00'), method='GCASH',
-            status=Payment.Status.PENDING)
-        pending_payment.link_to_booking(pending_booking)
-        pending_payment.save(update_fields=['content_type', 'object_id'])
+
+        passenger_client = Client()
+        passenger_client.force_login(self.passenger)
+        passenger_session = passenger_client.session
+        passenger_session['active_simulation_task_assignment'] = passenger_assignment.pk
+        passenger_session.save()
+        submitted = passenger_client.post(
+            reverse('transactions:bill_detail', args=[pending_bill.pk]),
+            {'action': 'pay', 'amount': '1500.00', 'payment_method': 'GCASH'})
+        self.assertEqual(submitted.status_code, 302)
+        pending_payment = Payment.objects.get(bill=pending_bill)
+        self.assertEqual(pending_payment.status, Payment.Status.PENDING)
+        self.assertTrue(Notification.objects.filter(
+            recipient=self.officer,
+            title='Flight payment awaiting verification',
+            related_object_id=pending_booking.pk,
+        ).exists())
 
         operation = task_operation_for(assignment)
         self.assertEqual(operation['route'], 'transactions:payment_review')
@@ -260,6 +289,7 @@ class CancellationRefundTests(TestCase):
 
         self.assertEqual(page.status_code, 200, page.get('Location'))
         self.assertContains(page, 'Arlyne Udaundo')
+        self.assertContains(page, 'PAL Express')
         self.assertContains(page, pending_booking.booking_reference)
         self.assertContains(page, 'Pending')
 

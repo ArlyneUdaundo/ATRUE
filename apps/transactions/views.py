@@ -34,6 +34,37 @@ def _has_stored_field(instance, name):
     return True
 
 
+def _billing_assignment_can_review_booking(assignment, booking, establishment):
+    """Keep billing review scoped to the assigned service or airline session."""
+    if assignment is None or establishment is None:
+        return False
+    if assignment.role != 'AIRLINE_BILLING_OFFICER':
+        return establishment.pk == assignment.establishment_id
+    if (booking._meta.app_label != 'airlines'
+            or establishment.type != establishment.Type.AIRLINE
+            or assignment.session_id is None):
+        return False
+
+    from simulation.models import (
+        SimulationAssignmentTaskCompletion, SimulationRoleAssignment,
+    )
+
+    booking_reference = getattr(booking, 'booking_reference', '')
+    if (booking_reference
+            and SimulationAssignmentTaskCompletion.objects.filter(
+                booking_reference=booking_reference,
+                assignment__role='PASSENGER_AIRLINE',
+                assignment__session_id=assignment.session_id,
+            ).exists()):
+        return True
+    return SimulationRoleAssignment.objects.filter(
+        student_id=getattr(booking, 'passenger_id', None),
+        role='PASSENGER_AIRLINE',
+        status__in=('ACTIVE', 'DONE'),
+        session_id=assignment.session_id,
+    ).exists()
+
+
 @login_required
 def payment_review(request):
     """Billing Officer queue for verifying payments before reservation confirmation."""
@@ -77,8 +108,8 @@ def payment_review(request):
         except Exception:
             continue
         if (not is_admin and assignment is not None
-                and (establishment is None
-                     or establishment.pk != assignment.establishment_id)):
+                and not _billing_assignment_can_review_booking(
+                    assignment, booking, establishment)):
             continue
         if cancellation.content_type.app_label == 'airlines':
             from airlines.services import cancellation_quote
@@ -128,8 +159,8 @@ def payment_review(request):
         except Exception:
             continue
         if (not is_admin and assignment is not None
-                and (establishment is None
-                     or establishment.pk != assignment.establishment_id)):
+                and not _billing_assignment_can_review_booking(
+                    assignment, booking, establishment)):
             continue
         if request.method == 'POST' and request.POST.get('payment_id') == str(payment.pk):
             if request.POST.get('action') != 'confirm_payment' or payment.status != Payment.Status.PENDING:
@@ -244,8 +275,8 @@ def payment_review(request):
         except Exception:
             continue
         if (not is_admin and assignment is not None
-                and (establishment is None
-                     or establishment.pk != assignment.establishment_id)):
+                and not _billing_assignment_can_review_booking(
+                    assignment, booking, establishment)):
             continue
         if request.method == 'POST' and request.POST.get('bill_id') == str(bill.pk):
             if bill.status != Bill.Status.FULLY_PAID:
@@ -308,8 +339,8 @@ def payment_review(request):
         except Exception:
             continue
         if (not is_admin and assignment is not None
-                and (establishment is None
-                     or establishment.pk != assignment.establishment_id)):
+                and not _billing_assignment_can_review_booking(
+                    assignment, booking, establishment)):
             continue
         rows.append({
             'bill': bill, 'booking': booking, 'establishment': establishment,
@@ -354,8 +385,8 @@ def _process_refund_request(request, assignment, is_admin):
     except Exception:
         establishment = None
     if (not is_admin and assignment is not None
-            and (establishment is None
-                 or establishment.pk != assignment.establishment_id)):
+            and not _billing_assignment_can_review_booking(
+                assignment, booking, establishment)):
         raise PermissionDenied(
             'This cancellation request is outside your assigned establishment.')
 
@@ -747,6 +778,14 @@ def bill_detail(request, bill_id):
                     messages.error(request, str(exc))
                 else:
                     messages.success(request, "Payment submitted. It will remain pending until the Billing Officer confirms receipt.")
+                    if booking is not None and booking._meta.app_label == 'airlines':
+                        from airlines.services import _notify_billing_officers
+                        _notify_billing_officers(
+                            booking,
+                            f'Payment for flight booking {booking.booking_reference} '
+                            'is waiting for your verification.',
+                            title='Flight payment awaiting verification',
+                        )
         elif action == 'refund':
             payment = get_object_or_404(
                 Payment, pk=request.POST.get('payment_id'), customer=request.user,

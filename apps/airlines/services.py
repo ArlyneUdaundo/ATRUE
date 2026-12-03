@@ -172,7 +172,9 @@ def _notify_billing_officers(booking, message, *, title='Flight cancellation req
     """Tell the airline's Billing Officers that a request needs review."""
     from notifications.services import notify_many
     from simulation.completion import establishment_for_booking
-    from simulation.models import SimulationRoleAssignment
+    from simulation.models import (
+        SimulationAssignmentTaskCompletion, SimulationRoleAssignment,
+    )
 
     try:
         establishment = establishment_for_booking(booking)
@@ -183,8 +185,22 @@ def _notify_billing_officers(booking, message, *, title='Flight cancellation req
     officers = SimulationRoleAssignment.objects.filter(
         role='AIRLINE_BILLING_OFFICER',
         status=SimulationRoleAssignment.AssignmentStatus.ACTIVE,
-        establishment=establishment,
     ).select_related('student')
+    passenger_session_id = (SimulationAssignmentTaskCompletion.objects.filter(
+        booking_reference=booking.booking_reference,
+        assignment__role='PASSENGER_AIRLINE',
+    ).values_list('assignment__session_id', flat=True).first())
+    if not passenger_session_id:
+        passenger_session_id = (SimulationRoleAssignment.objects.filter(
+            student_id=booking.passenger_id,
+            role='PASSENGER_AIRLINE',
+            status__in=(SimulationRoleAssignment.AssignmentStatus.ACTIVE,
+                        SimulationRoleAssignment.AssignmentStatus.DONE),
+        ).values_list('session_id', flat=True).first())
+    if passenger_session_id:
+        officers = officers.filter(session_id=passenger_session_id)
+    else:
+        officers = officers.filter(establishment=establishment)
     notify_many(
         [row.student for row in officers],
         Notification.Type.GENERAL,
